@@ -24,3 +24,41 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+/* ===== AÇIK TEMA ===== */
+/* Tailwind v4 CSS değişkenlerini override et */
+[data-tema="light"] {
+  --color-gray-950: oklch(97% 0.003 264);
+  --color-gray-900: oklch(100% 0 0);
+  --color-gray-800: oklch(95% 0.006 264);
+  --color-gray-700: oklch(90% 0.010 264);
+  --color-gray-600: oklch(72% 0.018 264);
+  --color-gray-500: oklch(60% 0.022 264);
+  --color-gray-400: oklch(50% 0.025 264);
+  --color-gray-300: oklch(38% 0.030 264);
+  --color-gray-200: oklch(28% 0.030 264);
+  --color-gray-100: oklch(15% 0.025 264);
+}
+
+/* text-white ve body'deki beyaz arka plan özel olarak düzelt */
+[data-tema="light"] .text-white { color: oklch(15% 0.025 264) !important; }
+[data-tema="light"] body { background-color: oklch(97% 0.003 264) !important; }
+
+/* Input alanları */
+[data-tema="light"] input,
+[data-tema="light"] textarea,
+[data-tema="light"] select {
+  color: oklch(15% 0.025 264) !important;
+}
+[data-tema="light"] input::placeholder,
+[data-tema="light"] textarea::placeholder {
+  color: oklch(60% 0.022 264) !important;
+}

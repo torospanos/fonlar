@@ -1,0 +1,6 @@
+{
+  "appId": "com.fonlar.app",
+  "appName": "FonAnaliz",
+  "webDir": "out",
+  "bundledWebRuntime": false
+}

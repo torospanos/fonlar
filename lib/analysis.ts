@@ -1,0 +1,153 @@
+import { TefasVeri, FonAnaliz, FonTipi } from "./types"
+
+const RISKSIZ_GETIRI_YILLIK = 0.45 // ~%45 mevduat faizi (Türkiye 2024-2025)
+
+export function getiriHesapla(veriler: TefasVeri[], gunSayisi: number): number | null {
+  if (veriler.length < 2) return null
+
+  const sirali = [...veriler].sort((a, b) => Number(a.TARIH) - Number(b.TARIH))
+  const son = sirali[sirali.length - 1]
+
+  const hedefTarih = Number(son.TARIH) - gunSayisi * 24 * 60 * 60 * 1000
+  const baslangic = sirali.reduce((prev, curr) =>
+    Math.abs(Number(curr.TARIH) - hedefTarih) < Math.abs(Number(prev.TARIH) - hedefTarih)
+      ? curr
+      : prev
+  )
+
+  if (baslangic.FONKODU === son.FONKODU && Number(baslangic.TARIH) !== Number(son.TARIH)) {
+    return ((son.FIYAT - baslangic.FIYAT) / baslangic.FIYAT) * 100
+  }
+
+  return null
+}
+
+export function volatiliteHesapla(veriler: TefasVeri[]): number | null {
+  if (veriler.length < 10) return null
+
+  const sirali = [...veriler].sort((a, b) => Number(a.TARIH) - Number(b.TARIH))
+  const gunlukGetiriler: number[] = []
+
+  for (let i = 1; i < sirali.length; i++) {
+    const onceki = sirali[i - 1].FIYAT
+    const simdi = sirali[i].FIYAT
+    if (onceki > 0) {
+      gunlukGetiriler.push((simdi - onceki) / onceki)
+    }
+  }
+
+  if (gunlukGetiriler.length < 5) return null
+
+  const ort = gunlukGetiriler.reduce((a, b) => a + b, 0) / gunlukGetiriler.length
+  const varyans =
+    gunlukGetiriler.reduce((sum, g) => sum + Math.pow(g - ort, 2), 0) /
+    gunlukGetiriler.length
+
+  return Math.sqrt(varyans) * Math.sqrt(252) * 100 // yıllıklaştırılmış %
+}
+
+export function sharpeHesapla(veriler: TefasVeri[]): number | null {
+  if (veriler.length < 10) return null
+
+  const sirali = [...veriler].sort((a, b) => Number(a.TARIH) - Number(b.TARIH))
+  const ilk = sirali[0]
+  const son = sirali[sirali.length - 1]
+
+  const gunSayisi =
+    (Number(son.TARIH) - Number(ilk.TARIH)) / (1000 * 60 * 60 * 24)
+  if (gunSayisi < 30) return null
+
+  const yillikGetiri = ((son.FIYAT - ilk.FIYAT) / ilk.FIYAT) * (365 / gunSayisi)
+  const vol = volatiliteHesapla(veriler)
+
+  if (!vol || vol === 0) return null
+
+  return ((yillikGetiri - RISKSIZ_GETIRI_YILLIK) / (vol / 100))
+}
+
+export function maxDrawdownHesapla(veriler: TefasVeri[]): number | null {
+  if (veriler.length < 5) return null
+
+  const sirali = [...veriler].sort((a, b) => Number(a.TARIH) - Number(b.TARIH))
+  const fiyatlar = sirali.map((v) => v.FIYAT)
+
+  let maxDD = 0
+  let tepe = fiyatlar[0]
+
+  for (const fiyat of fiyatlar) {
+    if (fiyat > tepe) tepe = fiyat
+    const dd = (tepe - fiyat) / tepe
+    if (dd > maxDD) maxDD = dd
+  }
+
+  return -maxDD * 100 // negatif yüzde
+}
+
+export function fonAnalizEt(
+  veriler: TefasVeri[],
+  fontip: FonTipi = "YAT"
+): FonAnaliz | null {
+  if (veriler.length === 0) return null
+
+  const sirali = [...veriler].sort((a, b) => Number(b.TARIH) - Number(a.TARIH))
+  const son = sirali[0]
+
+  return {
+    kod: son.FONKODU,
+    unvan: son.FONUNVAN,
+    sonFiyat: son.FIYAT,
+    portfoyBuyukluk: son.PORTFOYBUYUKLUK,
+    kisiSayisi: son.KISISAYISI,
+    getiri1H: getiriHesapla(veriler, 7),
+    getiri1A: getiriHesapla(veriler, 30),
+    getiri3A: getiriHesapla(veriler, 90),
+    getiri6A: getiriHesapla(veriler, 180),
+    getiri1Y: getiriHesapla(veriler, 365),
+    volatilite: volatiliteHesapla(veriler),
+    sharpeOrani: sharpeHesapla(veriler),
+    maxDrawdown: maxDrawdownHesapla(veriler),
+    fonTipi: fontip,
+  }
+}
+
+export function puanHesapla(analiz: FonAnaliz): number {
+  let puan = 0
+  let agirlik = 0
+
+  if (analiz.getiri1Y !== null) { puan += analiz.getiri1Y * 0.4; agirlik += 0.4 }
+  if (analiz.getiri3A !== null) { puan += analiz.getiri3A * 0.3; agirlik += 0.3 }
+  if (analiz.getiri1A !== null) { puan += analiz.getiri1A * 0.2; agirlik += 0.2 }
+  if (analiz.getiri1H !== null) { puan += analiz.getiri1H * 0.1; agirlik += 0.1 }
+
+  if (agirlik === 0) return 0
+
+  let puan2 = puan / agirlik
+
+  if (analiz.sharpeOrani !== null) puan2 += analiz.sharpeOrani * 5
+  if (analiz.maxDrawdown !== null) puan2 += analiz.maxDrawdown * 0.5 // negatif olduğu için düşürür
+
+  return puan2
+}
+
+export function portfoySimule(
+  veriler: TefasVeri[],
+  yatirimMiktari: number,
+  baslangicTarihi: Date
+): { tarih: Date; deger: number }[] {
+  const sirali = [...veriler].sort((a, b) => Number(a.TARIH) - Number(b.TARIH))
+
+  const baslangicTs = baslangicTarihi.getTime()
+  const baslangicVeri = sirali.find((v) => Number(v.TARIH) >= baslangicTs)
+
+  if (!baslangicVeri) return []
+
+  const baslangicFiyat = baslangicVeri.FIYAT
+  const payAdet = yatirimMiktari / baslangicFiyat
+
+  return sirali
+    .filter((v) => Number(v.TARIH) >= baslangicTs)
+    .map((v) => ({
+      tarih: new Date(Number(v.TARIH)),
+      deger: payAdet * v.FIYAT,
+    }))
+}

@@ -1,0 +1,62 @@
+import { NextRequest, NextResponse } from "next/server"
+import Groq from "groq-sdk"
+import { YatirimciProfili } from "@/lib/recommendation"
+export const dynamic = "force-static";
+
+export async function POST(req: NextRequest) {
+  if (!process.env.GROQ_API_KEY) {
+    return NextResponse.json({ error: "API key ayarlanmamış" }, { status: 400 })
+  }
+
+  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+
+  const { portfoyMetni, butce, profil, sure } = await req.json() as {
+    portfoyMetni: string
+    butce: number
+    profil: YatirimciProfili
+    sure: string
+  }
+
+  const prompt = `Sen bir risk yönetimi uzmanı ve Türk finans analisti olarak görev yapıyorsun.
+
+Aşağıdaki yatırım portföyünü detaylı risk açısından değerlendir:
+
+PORTFÖY:
+${portfoyMetni}
+
+YATIRIMCI BİLGİSİ:
+- Bütçe: ₺${butce.toLocaleString("tr-TR")}
+- Profil: ${profil}
+- Süre: ${sure}
+
+Lütfen şu başlıklar altında analiz yap:
+
+**RİSK SKORU**
+Bu portföye 1-10 arası risk skoru ver (1=çok düşük, 10=çok yüksek) ve açıkla.
+
+**ÇEŞİTLENDİRME ANALİZİ**
+Portföy yeterince çeşitlendirilmiş mi? Korelasyon riskleri var mı?
+
+**ZAYIF NOKTALAR**
+- Madde madde en önemli 3 zayıf nokta
+
+**KRİZ SENARYOSU**
+Piyasada %20'lik düşüş olursa bu portföy nasıl etkilenir?
+
+**İYİLEŞTİRME ÖNERİLERİ**
+- 2-3 somut öneri
+
+Türkçe yaz, 250 kelimeyi geçme. "Bu yatırım tavsiyesi değildir." uyarısını ekle.`
+
+  try {
+    const completion = await groq.chat.completions.create({
+      model: "llama-3.1-8b-instant",
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: 1024,
+    })
+    const text = completion.choices[0]?.message?.content ?? ""
+    return NextResponse.json({ rapor: text })
+  } catch (e: any) {
+    return NextResponse.json({ error: e.message || "Risk raporu oluşturulamadı" }, { status: 500 })
+  }
+}
