@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import Groq from "groq-sdk"
+import { getAIClient, AI_MODEL, AI_THINKING } from "@/lib/ai"
 export const dynamic = "force-static";
 
 interface KarsilastirmaFon {
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "API key ayarlanmamış" }, { status: 400 })
   }
 
-  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+  const groq = getAIClient()
 
   const { fonlar, soru } = await req.json() as {
     fonlar: KarsilastirmaFon[]
@@ -51,7 +51,7 @@ Türkçe yaz, 200 kelimeyi geçme.`
 
   try {
     const completion = await groq.chat.completions.create({
-      model: "llama-3.1-8b-instant",
+      model: AI_MODEL, ...AI_THINKING,
       messages: [{ role: "user", content: prompt }],
       max_tokens: 800,
     })

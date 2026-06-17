@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import Groq from "groq-sdk"
+import { getAIClient, AI_MODEL, AI_THINKING } from "@/lib/ai"
 import { FonAnaliz } from "@/lib/types"
 export const dynamic = "force-static";
 
@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "API key ayarlanmamış" }, { status: 400 })
   }
 
-  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+  const groq = getAIClient()
   const { fon } = await req.json() as { fon: FonAnaliz }
 
   // Fon tipini unvandan çıkar
@@ -49,7 +49,7 @@ Türkçe yaz, 200 kelimeyi geçme. "Bu analiz gerçek zamanlı haber değil, gen
 
   try {
     const completion = await groq.chat.completions.create({
-      model: "llama-3.1-8b-instant",
+      model: AI_MODEL, ...AI_THINKING,
       messages: [{ role: "user", content: prompt }],
       max_tokens: 800,
     })

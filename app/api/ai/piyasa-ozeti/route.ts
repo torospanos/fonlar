@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import Groq from "groq-sdk"
+import { getAIClient, AI_MODEL, AI_THINKING } from "@/lib/ai"
 import { fonGetirileriGetir } from "@/lib/tefas"
 export const dynamic = "force-static";
 
@@ -50,7 +50,7 @@ export async function GET(_req: NextRequest) {
 
     let ozet: string | null = null
     if (process.env.GROQ_API_KEY) {
-      const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+      const groq = getAIClient()
       const prompt = `Sen bir Türk finans analistisisin. Bugünkü TEFAS yatırım fonu piyasasını analiz et.
 
 AYLIK ÖZET VERİLERİ (${new Date().toLocaleDateString("tr-TR")}):
@@ -84,7 +84,7 @@ Bu verilere dayanarak kısa ve bilgilendirici bir piyasa özeti yaz:
 Türkçe yaz, maksimum 250 kelime.`
 
       const completion = await groq.chat.completions.create({
-        model: "llama-3.1-8b-instant",
+        model: AI_MODEL, ...AI_THINKING,
         messages: [{ role: "user", content: prompt }],
         max_tokens: 800,
       })

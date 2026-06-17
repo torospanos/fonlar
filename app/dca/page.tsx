@@ -245,7 +245,7 @@ export default function DcaHesaplama() {
               <YAxis tick={{ fill: "#6b7280", fontSize: 11 }} tickFormatter={v => formatPara(v)} width={75} />
               <Tooltip
                 contentStyle={{ backgroundColor: "#111827", border: "1px solid #374151", borderRadius: "8px" }}
-                formatter={(v: any, name: string | undefined) => [formatPara(v as number), name === "deger" ? "Toplam Değer" : "Yatırılan"]}
+                formatter={(v: any, name: any) => [formatPara(v as number), name === "deger" ? "Toplam Değer" : "Yatırılan"]}
               />
               <Legend formatter={v => v === "deger" ? "Toplam Değer" : "Yatırılan"} />
               <Area type="monotone" dataKey="yatirilan" stroke="#3b82f6" strokeWidth={2} fill="url(#yatiGrad)" dot={false} />

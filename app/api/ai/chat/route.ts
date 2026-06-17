@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import Groq from "groq-sdk"
+import { getAIClient, AI_MODEL, AI_THINKING } from "@/lib/ai"
 export const dynamic = "force-static";
 
 export async function POST(req: NextRequest) {
@@ -7,7 +7,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "API key ayarlanmamış" }, { status: 400 })
   }
 
-  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+  const groq = getAIClient()
 
   const { mesajlar, piyasaOzeti } = await req.json() as {
     mesajlar: { role: "user" | "assistant"; content: string }[]
@@ -36,7 +36,7 @@ ${piyasaOzeti ? `GÜNCEL PİYASA BİLGİSİ:\n${piyasaOzeti}\n` : ""}
     async start(controller) {
       try {
         const completion = await groq.chat.completions.create({
-          model: "llama-3.1-8b-instant",
+          model: AI_MODEL, ...AI_THINKING,
           messages: [
             { role: "system", content: sistemPrompt },
             ...mesajlar,
