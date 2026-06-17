@@ -11,6 +11,7 @@ import {
 import { ArrowLeft, Bell, Sparkles, RefreshCw, TrendingUp, Eye, Check } from "lucide-react"
 import { TefasVeri, FonAnaliz, Alarm } from "@/lib/types"
 import { fonTavsiyelendir, DERECE_LABEL, DERECE_RENK, YatirimciProfili } from "@/lib/recommendation"
+import { reelGetiri, EnflasyonDonem, Donem } from "@/lib/enflasyon"
 
 type Periyot = "1H" | "1A" | "3A" | "6A" | "1Y"
 
@@ -55,6 +56,7 @@ export default function FonDetay() {
   const [analiz, setAnaliz] = useState<FonAnaliz | null>(null)
   const [dagilim, setDagilim] = useState<Record<string, number>>({})
   const [kiyas, setKiyas] = useState<KiyasGetiri[]>([])
+  const [enflasyon, setEnflasyon] = useState<EnflasyonDonem | null>(null)
   const [yukleniyor, setYukleniyor] = useState(true)
   const [izlemede, setIzlemede] = useState(false)
   const [periyot, setPeriyot] = useState<Periyot>("3A")
@@ -103,6 +105,14 @@ export default function FonDetay() {
     }
     veriCek()
   }, [kod, fontip])
+
+  // Reel getiri için TÜFE (tüm fonlar için aynı; ayrı ve bloklamayan çağrı)
+  useEffect(() => {
+    fetch(`/api/tefas/enflasyon?fontip=${fontip}`)
+      .then((r) => r.json())
+      .then((j) => { if (j.enflasyon) setEnflasyon(j.enflasyon) })
+      .catch(() => {})
+  }, [fontip])
 
   // Bu fon izleme listesinde mi?
   useEffect(() => {
@@ -337,22 +347,37 @@ export default function FonDetay() {
         {/* Dönemsel getiriler */}
         {analiz && (
           <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
-            <h2 className="font-semibold text-white mb-4">Dönemsel Getiriler</h2>
+            <div className="flex items-baseline justify-between mb-4">
+              <h2 className="font-semibold text-white">Dönemsel Getiriler</h2>
+              {enflasyon?.["1Y"] != null && (
+                <span className="text-gray-500 text-xs">
+                  reel = enflasyondan arındırılmış · yıllık TÜFE %{enflasyon["1Y"].toFixed(1)}
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-              {[
-                { label: "1 Hafta", deger: analiz.getiri1H },
-                { label: "1 Ay", deger: analiz.getiri1A },
-                { label: "3 Ay", deger: analiz.getiri3A },
-                { label: "6 Ay", deger: analiz.getiri6A },
-                { label: "1 Yıl", deger: analiz.getiri1Y },
-              ].map(({ label, deger }) => (
-                <div key={label} className="text-center p-3 bg-gray-800 rounded-lg">
-                  <p className="text-gray-500 text-xs mb-1">{label}</p>
-                  <p className={`font-bold text-lg ${getiriRenk(deger)}`}>
-                    {deger !== null ? `${deger >= 0 ? "+" : ""}${deger.toFixed(2)}%` : "-"}
-                  </p>
-                </div>
-              ))}
+              {([
+                { label: "1 Hafta", deger: analiz.getiri1H, donem: null },
+                { label: "1 Ay", deger: analiz.getiri1A, donem: "1A" },
+                { label: "3 Ay", deger: analiz.getiri3A, donem: "3A" },
+                { label: "6 Ay", deger: analiz.getiri6A, donem: "6A" },
+                { label: "1 Yıl", deger: analiz.getiri1Y, donem: "1Y" },
+              ] as { label: string; deger: number | null; donem: Donem | null }[]).map(({ label, deger, donem }) => {
+                const reel = reelGetiri(deger, donem && enflasyon ? enflasyon[donem] : null)
+                return (
+                  <div key={label} className="text-center p-3 bg-gray-800 rounded-lg">
+                    <p className="text-gray-500 text-xs mb-1">{label}</p>
+                    <p className={`font-bold text-lg ${getiriRenk(deger)}`}>
+                      {deger !== null ? `${deger >= 0 ? "+" : ""}${deger.toFixed(2)}%` : "-"}
+                    </p>
+                    {reel !== null && (
+                      <p className={`text-[11px] mt-0.5 ${reel >= 0 ? "text-green-500/80" : "text-red-500/80"}`}>
+                        reel {reel >= 0 ? "+" : ""}{reel.toFixed(1)}%
+                      </p>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </div>
         )}

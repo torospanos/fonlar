@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Search, RefreshCw, Star } from "lucide-react"
 import { FonAnaliz, FonTipi } from "@/lib/types"
 import { puanHesapla } from "@/lib/analysis"
+import { reelGetiri, EnflasyonDonem } from "@/lib/enflasyon"
 
 type SiralamaKolonu = "puan" | "getiri1H" | "getiri1A" | "getiri3A" | "getiri6A" | "getiri1Y" | "sharpeOrani" | "volatilite"
 
@@ -36,6 +37,7 @@ export default function AnaSayfa() {
   const [fontip, setFontip] = useState<FonTipi>("YAT")
   const [favoriler, setFavoriler] = useState<string[]>([])
   const [sadeceFavoriler, setSadeceFavoriler] = useState(false)
+  const [enflasyon, setEnflasyon] = useState<EnflasyonDonem | null>(null)
 
   useEffect(() => {
     const kayitliF = localStorage.getItem("favoriler")
@@ -65,6 +67,14 @@ export default function AnaSayfa() {
   }
 
   useEffect(() => { veriCek() }, [fontip])
+
+  // Reel getiri için TÜFE (tüm fonlar için aynı; bloklamayan ayrı çağrı)
+  useEffect(() => {
+    fetch(`/api/tefas/enflasyon?fontip=${fontip}`)
+      .then((r) => r.json())
+      .then((j) => { if (j.enflasyon) setEnflasyon(j.enflasyon) })
+      .catch(() => {})
+  }, [fontip])
 
   const filtreliSirali = useMemo(() => {
     let liste = [...veriler]
@@ -189,7 +199,17 @@ export default function AnaSayfa() {
                     <td className={`px-3 py-3 text-right font-mono ${getiriRenk(fon.getiri1A)}`}>{getiriGoster(fon.getiri1A)}</td>
                     <td className={`px-3 py-3 text-right font-mono hidden sm:table-cell ${getiriRenk(fon.getiri3A)}`}>{getiriGoster(fon.getiri3A)}</td>
                     <td className={`px-3 py-3 text-right font-mono hidden sm:table-cell ${getiriRenk(fon.getiri6A)}`}>{getiriGoster(fon.getiri6A)}</td>
-                    <td className={`px-3 py-3 text-right font-mono ${getiriRenk(fon.getiri1Y)}`}>{getiriGoster(fon.getiri1Y)}</td>
+                    <td className={`px-3 py-3 text-right font-mono ${getiriRenk(fon.getiri1Y)}`}>
+                      <div>{getiriGoster(fon.getiri1Y)}</div>
+                      {(() => {
+                        const reel = reelGetiri(fon.getiri1Y, enflasyon?.["1Y"] ?? null)
+                        return reel !== null ? (
+                          <div className={`text-[10px] font-normal ${reel >= 0 ? "text-green-500/70" : "text-red-500/70"}`}>
+                            reel {reel >= 0 ? "+" : ""}{reel.toFixed(1)}%
+                          </div>
+                        ) : null
+                      })()}
+                    </td>
                     <td className={`px-3 py-3 text-right font-mono hidden sm:table-cell ${fon.sharpeOrani !== null ? (fon.sharpeOrani > 0 ? "text-green-400" : "text-red-400") : "text-gray-400"}`}>
                       {fon.sharpeOrani !== null ? fon.sharpeOrani.toFixed(2) : "-"}
                     </td>
