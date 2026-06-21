@@ -14,14 +14,17 @@ export async function GET(_req: NextRequest) {
     interface FonPerf { kod: string; unvan: string; getiri: number; getiri3A: number | null }
     const performanslar: FonPerf[] = []
 
-    // TEFAS yeni API'si hazır dönem getirileri veriyor (1 aylık baz alınıyor)
+    // TEFAS yeni API'si hazır dönem getirileri veriyor (1 aylık baz alınıyor).
+    // Number.isFinite ile süzüyoruz: getiri1A null VEYA NaN olabilir; NaN == null
+    // false olduğu için yalnızca null kontrolü NaN'ı geçirir, bu da ortalamayı
+    // NaN (JSON'da null) yapıp listeleri kirletir.
     for (const f of fonlar) {
-      if (f.getiri1A == null) continue
+      if (!Number.isFinite(f.getiri1A)) continue
       performanslar.push({
         kod: f.fonKodu,
         unvan: f.fonUnvan,
-        getiri: f.getiri1A,
-        getiri3A: f.getiri3A,
+        getiri: f.getiri1A as number,
+        getiri3A: Number.isFinite(f.getiri3A) ? f.getiri3A : null,
       })
     }
 
