@@ -27,3 +27,33 @@ export const AI_MODEL = "z-ai/glm-5.1"
  * SDK bilinmeyen gövde alanlarını olduğu gibi iletir.)
  */
 export const AI_THINKING = { chat_template_kwargs: { enable_thinking: false } } as const
+
+/**
+ * Tek bir kullanıcı istemini AI'ya gönderir, metni döner.
+ * Ücretsiz NVIDIA NIM ucu ara sıra throttle/5xx verdiği için geçici hatalarda
+ * bir kez yeniden dener. Hatalar `etiket` ile loglanır (route'larda 500 ayıklama).
+ */
+export async function aiTamamla(
+  prompt: string,
+  maxTokens: number,
+  etiket = "ai"
+): Promise<string> {
+  const client = getAIClient()
+  let sonHata: unknown
+  for (let deneme = 1; deneme <= 2; deneme++) {
+    try {
+      const completion = await client.chat.completions.create({
+        model: AI_MODEL,
+        ...AI_THINKING,
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: maxTokens,
+      })
+      return completion.choices[0]?.message?.content ?? ""
+    } catch (e) {
+      sonHata = e
+      console.error(`[${etiket}] AI çağrısı başarısız (deneme ${deneme}/2):`, e instanceof Error ? e.message : e)
+      if (deneme < 2) await new Promise((r) => setTimeout(r, 1000))
+    }
+  }
+  throw sonHata instanceof Error ? sonHata : new Error("AI çağrısı başarısız")
+}

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getAIClient, AI_MODEL, AI_THINKING } from "@/lib/ai"
+import { aiTamamla } from "@/lib/ai"
 import { FonAnaliz } from "@/lib/types"
 import { YatirimciProfili } from "@/lib/recommendation"
 export const dynamic = "force-dynamic"
@@ -16,8 +16,6 @@ export async function POST(req: NextRequest) {
   if (!process.env.GROQ_API_KEY) {
     return NextResponse.json({ error: "API key ayarlanmamış" }, { status: 400 })
   }
-
-  const groq = getAIClient()
 
   const { butce, profil, sure, fonlar, pazar = "TEFAS" } = (await req.json()) as {
     butce: number
@@ -79,14 +77,14 @@ Yukarıdaki listeden seçerek 3-5 fonluk bir portföy öner. Şu formatı kullan
 Türkçe yaz. Tutarlar ${pb} cinsinden olsun. Ağırlıklar toplamı %100 olsun.`
 
   try {
-    const completion = await groq.chat.completions.create({
-      model: AI_MODEL, ...AI_THINKING,
-      messages: [{ role: "user", content: prompt }],
-      max_tokens: 1800,
-    })
-    const text = completion.choices[0]?.message?.content ?? ""
+    const text = await aiTamamla(prompt, 1800, "ai/portfoy")
+    if (!text.trim()) {
+      return NextResponse.json({ error: "AI boş yanıt döndü, lütfen tekrar deneyin" }, { status: 502 })
+    }
     return NextResponse.json({ portfoy: text })
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message || "Portföy oluşturulamadı" }, { status: 500 })
+  } catch (e: unknown) {
+    const mesaj = e instanceof Error ? e.message : "Portföy oluşturulamadı"
+    console.error("[/api/ai/portfoy]", mesaj)
+    return NextResponse.json({ error: `Portföy oluşturulamadı: ${mesaj}` }, { status: 500 })
   }
 }
