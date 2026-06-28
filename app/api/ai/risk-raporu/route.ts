@@ -10,14 +10,18 @@ export async function POST(req: NextRequest) {
 
   const groq = getAIClient()
 
-  const { portfoyMetni, butce, profil, sure } = await req.json() as {
+  const { portfoyMetni, butce, profil, sure, pazar = "TEFAS" } = await req.json() as {
     portfoyMetni: string
     butce: number
     profil: YatirimciProfili
     sure: string
+    pazar?: "TEFAS" | "ABD"
   }
 
-  const prompt = `Sen bir risk yönetimi uzmanı ve Türk finans analisti olarak görev yapıyorsun.
+  const abd = pazar === "ABD"
+  const butceStr = abd ? `$${butce.toLocaleString("en-US")}` : `₺${butce.toLocaleString("tr-TR")}`
+
+  const prompt = `Sen bir risk yönetimi uzmanı ve finans analisti olarak görev yapıyorsun.
 
 Aşağıdaki yatırım portföyünü detaylı risk açısından değerlendir:
 
@@ -25,7 +29,7 @@ PORTFÖY:
 ${portfoyMetni}
 
 YATIRIMCI BİLGİSİ:
-- Bütçe: ₺${butce.toLocaleString("tr-TR")}
+- Bütçe: ${butceStr}${abd ? " (USD; portföy ABD fonlarından oluşur — kur/TL riskini de değerlendir)" : ""}
 - Profil: ${profil}
 - Süre: ${sure}
 

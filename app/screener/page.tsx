@@ -4,6 +4,7 @@ import { useState, useMemo } from "react"
 import Link from "next/link"
 import { ArrowLeft, SlidersHorizontal, RefreshCw, X } from "lucide-react"
 import { FonAnaliz } from "@/lib/types"
+import { abdFonuFonAnaliz } from "@/lib/us-map"
 
 interface Filtre {
   minGetiri1Y: number | ""
@@ -72,22 +73,7 @@ export default function Screener() {
         const res = await fetch(`/api/us/fonlar`)
         const json = await res.json()
         if (json.error) throw new Error(json.error)
-        const mapped: FonAnaliz[] = (json.data as Array<Record<string, unknown>>).map((f) => ({
-          kod: f.kod as string,
-          unvan: f.unvan as string,
-          sonFiyat: f.sonFiyat as number,
-          portfoyBuyukluk: 0,
-          kisiSayisi: 0,
-          getiri1H: f.getiri1H as number | null,
-          getiri1A: f.getiri1A as number | null,
-          getiri3A: f.getiri3A as number | null,
-          getiri6A: f.getiri6A as number | null,
-          getiri1Y: f.getiri1Y as number | null,
-          volatilite: f.volatilite as number | null,
-          sharpeOrani: f.sharpeOrani as number | null,
-          maxDrawdown: f.maxDrawdown as number | null,
-          fonTipi: "YAT",
-        }))
+        const mapped: FonAnaliz[] = (json.data as Array<Record<string, unknown>>).map(abdFonuFonAnaliz)
         setFonlar(mapped)
         setYuklenenPazar("ABD")
       } else {

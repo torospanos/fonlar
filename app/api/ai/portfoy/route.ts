@@ -17,29 +17,44 @@ export async function POST(req: NextRequest) {
 
   const groq = getAIClient()
 
-  const { butce, profil, sure, fonlar } = (await req.json()) as {
+  const { butce, profil, sure, fonlar, pazar = "TEFAS" } = (await req.json()) as {
     butce: number
     profil: YatirimciProfili
     sure: string
     fonlar: FonAnaliz[]
+    pazar?: "TEFAS" | "ABD"
   }
+
+  const abd = pazar === "ABD"
+  const pb = abd ? "$" : "₺"
+  const butceStr = abd ? `$${butce.toLocaleString("en-US")}` : `₺${butce.toLocaleString("tr-TR")}`
 
   const fonListesi = fonlar
     .slice(0, 25)
-    .map(
-      (f) =>
-        `${f.kod} | ${f.unvan.substring(0, 45)} | 1Y: ${f.getiri1Y?.toFixed(1) ?? "-"}% | 3A: ${f.getiri3A?.toFixed(1) ?? "-"}% | Sharpe: ${f.sharpeOrani?.toFixed(2) ?? "-"} | Vol: ${f.volatilite?.toFixed(1) ?? "-"}% | Büyüklük: ₺${(f.portfoyBuyukluk / 1e6).toFixed(0)}M`
-    )
+    .map((f) => {
+      const ortak = `${f.kod} | ${f.unvan.substring(0, 45)} | 1Y: ${f.getiri1Y?.toFixed(1) ?? "-"}% | 3A: ${f.getiri3A?.toFixed(1) ?? "-"}% | Sharpe: ${f.sharpeOrani?.toFixed(2) ?? "-"} | Vol: ${f.volatilite?.toFixed(1) ?? "-"}%`
+      return abd ? ortak : `${ortak} | Büyüklük: ₺${(f.portfoyBuyukluk / 1e6).toFixed(0)}M`
+    })
     .join("\n")
 
-  const prompt = `Sen deneyimli bir Türk portföy yöneticisisin. Aşağıdaki yatırımcı için TEFAS verilerine dayalı optimal bir fon portföyü oluştur.
+  const persona = abd
+    ? "Sen deneyimli bir global portföy yöneticisisin. Aşağıdaki yatırımcı için ABD borsasında işlem gören ETF ve yatırım fonlarına dayalı optimal bir portföy oluştur."
+    : "Sen deneyimli bir Türk portföy yöneticisisin. Aşağıdaki yatırımcı için TEFAS verilerine dayalı optimal bir fon portföyü oluştur."
+  const veriEtiketi = abd
+    ? "ALGORİTMANIN ÖNERDİĞİ EN İYİ ABD FONLARI (gerçek Yahoo Finance verileri, USD):"
+    : "ALGORİTMANIN ÖNERDİĞİ EN İYİ FONLAR (gerçek TEFAS verileri):"
+  const notlar = abd
+    ? "Getiriler USD bazlıdır; ABD risksiz faizi ~%4'tür (TEFAS'taki ~%45 ile karıştırma). Bir kur (TL/USD) riski uyarısı ekle."
+    : ""
+
+  const prompt = `${persona}
 
 YATIRIMCI BİLGİLERİ:
-- Bütçe: ₺${butce.toLocaleString("tr-TR")}
+- Bütçe: ${butceStr}
 - Risk Profili: ${PROFIL_ADI[profil]}
 - Yatırım Süresi: ${sure}
 
-ALGORİTMANIN ÖNERDİĞİ EN İYİ FONLAR (gerçek TEFAS verileri):
+${veriEtiketi}
 ${fonListesi}
 
 Yukarıdaki listeden seçerek 3-5 fonluk bir portföy öner. Şu formatı kullan:
@@ -48,18 +63,18 @@ Yukarıdaki listeden seçerek 3-5 fonluk bir portföy öner. Şu formatı kullan
 
 [Her fon için ayrı madde:]
 🔹 **[FON KODU]** — [Fon adının kısaltması]
-   - Ağırlık: %[X] → ₺[tutar]
+   - Ağırlık: %[X] → ${pb}[tutar]
    - Gerekçe: [1-2 cümle neden bu fon seçildi]
 
 **STRATEJİ**
 [Portföyün genel mantığını 2-3 cümleyle açıkla. Neden bu dağılım bu profile uygun?]
 
 **DİKKAT EDİLMESİ GEREKENLER**
-[2-3 madde halinde pratik uyarılar]
+[2-3 madde halinde pratik uyarılar]${notlar ? `\n${notlar}` : ""}
 
 ⚠️ *Bu analiz yatırım tavsiyesi değildir. Geçmiş performans gelecek getiriyi garanti etmez.*
 
-Türkçe yaz. Ağırlıklar toplamı %100 olsun.`
+Türkçe yaz. Tutarlar ${pb} cinsinden olsun. Ağırlıklar toplamı %100 olsun.`
 
   try {
     const completion = await groq.chat.completions.create({

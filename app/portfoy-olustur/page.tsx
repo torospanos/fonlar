@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ArrowLeft, Sparkles, RefreshCw, Wallet, Shield, TrendingUp, Zap, AlertTriangle } from "lucide-react"
 import { FonAnaliz, FonTipi } from "@/lib/types"
 import { YatirimciProfili, enIyiFonlar } from "@/lib/recommendation"
+import { abdFonuFonAnaliz } from "@/lib/us-map"
 
 const PROFILLER: { id: YatirimciProfili; label: string; aciklama: string; icon: any; renk: string; aktifRenk: string }[] = [
   { id: "muhafazakar", label: "Muhafazakâr", aciklama: "Düşük risk, sermaye koruma", icon: Shield, renk: "border-gray-700 hover:border-blue-700", aktifRenk: "border-blue-600 bg-blue-900/20" },
@@ -15,8 +16,8 @@ const PROFILLER: { id: YatirimciProfili; label: string; aciklama: string; icon: 
 const SURELER = ["3 ay", "6 ay", "1 yıl", "3 yıl", "5+ yıl"]
 const HIZLI_BUTCE = [10000, 25000, 50000, 100000, 250000, 500000]
 
-function formatPara(v: number) {
-  return new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(v)
+function formatPara(v: number, abd = false) {
+  return new Intl.NumberFormat(abd ? "en-US" : "tr-TR", { style: "currency", currency: abd ? "USD" : "TRY", maximumFractionDigits: 0 }).format(v)
 }
 
 function PortfoyMetni({ metin }: { metin: string }) {
@@ -48,6 +49,8 @@ export default function PortfoyOlustur() {
   const [profil, setProfil] = useState<YatirimciProfili | null>(null)
   const [sure, setSure] = useState("1 yıl")
   const [fontip] = useState<FonTipi>("YAT")
+  const [pazar, setPazar] = useState<"TEFAS" | "ABD">("TEFAS")
+  const abd = pazar === "ABD"
   const [sonuc, setSonuc] = useState<string | null>(null)
   const [yukleniyor, setYukleniyor] = useState(false)
   const [hata, setHata] = useState<string | null>(null)
@@ -62,7 +65,7 @@ export default function PortfoyOlustur() {
       const res = await fetch("/api/ai/risk-raporu", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ portfoyMetni, butce: parseFloat(butce), profil, sure }),
+        body: JSON.stringify({ portfoyMetni, butce: parseFloat(butce), profil, sure, pazar }),
       })
       const json = await res.json()
       if (json.error) throw new Error(json.error)
@@ -81,21 +84,29 @@ export default function PortfoyOlustur() {
     setSonuc(null)
 
     try {
-      // 1. Fon verilerini çek
+      // 1. Fon verilerini çek (TEFAS analiz ucu veya ABD evreni)
       setAdim("veri")
-      const analizRes = await fetch(`/api/tefas/analiz?fontip=${fontip}`)
-      const analizJson = await analizRes.json()
-      if (analizJson.error) throw new Error(analizJson.error)
+      let tumFonlar: FonAnaliz[]
+      if (abd) {
+        const usRes = await fetch(`/api/us/fonlar`)
+        const usJson = await usRes.json()
+        if (usJson.error) throw new Error(usJson.error)
+        tumFonlar = (usJson.data as Array<Record<string, unknown>>).map(abdFonuFonAnaliz)
+      } else {
+        const analizRes = await fetch(`/api/tefas/analiz?fontip=${fontip}`)
+        const analizJson = await analizRes.json()
+        if (analizJson.error) throw new Error(analizJson.error)
+        tumFonlar = analizJson.data
+      }
 
-      const tumFonlar: FonAnaliz[] = analizJson.data
       const enIyiler = enIyiFonlar(tumFonlar, profil, 25).map((t) => t.fon)
 
-      // 2. Claude ile portföy oluştur
+      // 2. AI ile portföy oluştur
       setAdim("ai")
       const portfoyRes = await fetch("/api/ai/portfoy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ butce: parseFloat(butce), profil, sure, fonlar: enIyiler }),
+        body: JSON.stringify({ butce: parseFloat(butce), profil, sure, fonlar: enIyiler, pazar }),
       })
       const portfoyJson = await portfoyRes.json()
       if (portfoyJson.error) throw new Error(portfoyJson.error)
@@ -125,9 +136,19 @@ export default function PortfoyOlustur() {
 
         {/* Form */}
         <div className="bg-gray-900 border border-gray-800 rounded-xl p-5 mb-5 space-y-5">
+          {/* Pazar */}
+          <div>
+            <label className="text-gray-400 text-xs font-medium block mb-2">PAZAR</label>
+            <div className="flex bg-gray-800 rounded-lg p-1 w-fit">
+              <button onClick={() => setPazar("TEFAS")} className={`px-4 py-1.5 rounded text-sm font-medium transition-colors ${!abd ? "bg-purple-600 text-white" : "text-gray-400"}`}>TEFAS (₺)</button>
+              <button onClick={() => setPazar("ABD")} className={`px-4 py-1.5 rounded text-sm font-medium transition-colors ${abd ? "bg-sky-600 text-white" : "text-gray-400"}`}>ABD ($)</button>
+            </div>
+            {abd && <p className="text-sky-400/70 text-xs mt-2">ABD ETF ve yatırım fonları (Yahoo Finance, USD). Bütçe USD olarak değerlendirilir.</p>}
+          </div>
+
           {/* Bütçe */}
           <div>
-            <label className="text-gray-400 text-xs font-medium block mb-2">YATIRIM BÜTÇESİ</label>
+            <label className="text-gray-400 text-xs font-medium block mb-2">YATIRIM BÜTÇESİ ({abd ? "$" : "₺"})</label>
             <input
               type="number"
               value={butce}
@@ -142,7 +163,7 @@ export default function PortfoyOlustur() {
                   onClick={() => setButce(b.toString())}
                   className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${butce === b.toString() ? "bg-purple-600 text-white" : "bg-gray-800 text-gray-400 hover:text-white"}`}
                 >
-                  {formatPara(b)}
+                  {formatPara(b, abd)}
                 </button>
               ))}
             </div>
@@ -212,7 +233,7 @@ export default function PortfoyOlustur() {
             <div className="flex items-center gap-2 px-5 py-3 bg-purple-900/30 border-b border-purple-800">
               <Sparkles size={15} className="text-purple-400" />
               <span className="text-purple-300 text-sm font-semibold">CLAUDE AI PORTFÖY ÖNERİSİ</span>
-              <span className="ml-auto text-gray-500 text-xs">{formatPara(parseFloat(butce))} · {PROFILLER.find(p => p.id === profil)?.label} · {sure}</span>
+              <span className="ml-auto text-gray-500 text-xs">{formatPara(parseFloat(butce), abd)} · {PROFILLER.find(p => p.id === profil)?.label} · {sure}</span>
             </div>
             <div className="p-5">
               <PortfoyMetni metin={sonuc} />
