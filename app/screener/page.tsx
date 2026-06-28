@@ -222,7 +222,7 @@ export default function Screener() {
                     <tr key={fon.kod} className="border-t border-gray-800 hover:bg-gray-800/50 transition-colors">
                       <td className="px-4 py-3">
                         {yuklenenPazar === "ABD" ? (
-                          <a href={`https://finance.yahoo.com/quote/${fon.kod}`} target="_blank" rel="noopener noreferrer" className="font-mono font-bold text-sky-400 hover:underline">{fon.kod}</a>
+                          <Link href={`/abd-fon/${fon.kod}`} className="font-mono font-bold text-sky-400 hover:underline">{fon.kod}</Link>
                         ) : (
                           <Link href={`/fon/${fon.kod}`} className="font-mono font-bold text-blue-400 hover:underline">{fon.kod}</Link>
                         )}

@@ -1,21 +1,24 @@
 import { NextRequest, NextResponse } from "next/server"
-import { getAIClient, AI_MODEL, AI_THINKING } from "@/lib/ai"
+import { aiTamamla } from "@/lib/ai"
 import { FonAnaliz } from "@/lib/types"
 import { YatirimciProfili } from "@/lib/recommendation"
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic"
+export const maxDuration = 60
 
 export async function POST(req: NextRequest) {
   if (!process.env.GROQ_API_KEY) {
     return NextResponse.json({ error: "API key ayarlanmamış" }, { status: 400 })
   }
 
-  const groq = getAIClient()
-
-  const { fon, profil, mod } = await req.json() as {
+  const { fon, profil, mod, pazar = "TEFAS" } = await req.json() as {
     fon: FonAnaliz
     profil?: YatirimciProfili
     mod: "tek_fon" | "profil_tavsiye"
+    pazar?: "TEFAS" | "ABD"
   }
+
+  const abd = pazar === "ABD"
+  const fiyatStr = abd ? `$${fon.sonFiyat.toFixed(2)}` : `₺${fon.sonFiyat.toFixed(6)}`
 
   const profilAdi: Record<YatirimciProfili, string> = {
     muhafazakar: "Muhafazakâr (düşük risk, istikrarlı getiri)",
@@ -26,14 +29,14 @@ export async function POST(req: NextRequest) {
   let prompt = ""
 
   if (mod === "tek_fon") {
-    prompt = `Sen bir Türk finans analisti ve yatırım danışmanısın. Aşağıdaki yatırım fonu verilerini analiz ederek kısa ve net bir yatırım tavsiyesi ver.
+    prompt = `Sen ${abd ? "global piyasalara hâkim bir finans analisti" : "bir Türk finans analisti"} ve yatırım danışmanısın. Aşağıdaki ${abd ? "ABD borsasında işlem gören fonu (ETF/yatırım fonu)" : "yatırım fonunu"} analiz ederek kısa ve net bir yatırım tavsiyesi ver.
 
 FON BİLGİLERİ:
 - Fon Kodu: ${fon.kod}
 - Fon Adı: ${fon.unvan}
-- Son Fiyat: ₺${fon.sonFiyat.toFixed(6)}
+- Son Fiyat: ${fiyatStr}${abd ? "" : `
 - Portföy Büyüklüğü: ₺${(fon.portfoyBuyukluk / 1e6).toFixed(1)}M
-- Yatırımcı Sayısı: ${fon.kisiSayisi.toLocaleString("tr-TR")}
+- Yatırımcı Sayısı: ${fon.kisiSayisi.toLocaleString("tr-TR")}`}
 
 DÖNEMSEL GETİRİLER:
 - 1 Hafta: ${fon.getiri1H !== null ? `%${fon.getiri1H.toFixed(2)}` : "veri yok"}
@@ -46,7 +49,7 @@ RİSK METRİKLERİ:
 - Sharpe Oranı: ${fon.sharpeOrani !== null ? fon.sharpeOrani.toFixed(2) : "veri yok"}
 - Yıllık Volatilite: ${fon.volatilite !== null ? `%${fon.volatilite.toFixed(1)}` : "veri yok"}
 - Maksimum Drawdown: ${fon.maxDrawdown !== null ? `%${fon.maxDrawdown.toFixed(1)}` : "veri yok"}
-${profil ? `\nYATIRIMCI PROFİLİ: ${profilAdi[profil]}` : ""}
+${profil ? `\nYATIRIMCI PROFİLİ: ${profilAdi[profil]}` : ""}${abd ? "\n\nNOT: Getiriler USD bazlıdır; ABD risksiz faizi ~%4'tür. TL'den yatırım yapan biri için kur (TL/USD) riskini de değerlendir." : ""}
 
 Lütfen şu başlıklar altında analiz yap:
 
@@ -80,14 +83,11 @@ Bu fon ${profilAdi[profil!]} profili için uygun mu? 2-3 cümleyle açıkla. Tü
   }
 
   try {
-    const completion = await groq.chat.completions.create({
-      model: AI_MODEL, ...AI_THINKING,
-      messages: [{ role: "user", content: prompt }],
-      max_tokens: 1024,
-    })
-    const text = completion.choices[0]?.message?.content ?? ""
+    const text = await aiTamamla(prompt, 1024, "ai/analiz")
     return NextResponse.json({ analiz: text })
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message || "AI analiz yapılamadı" }, { status: 500 })
+  } catch (e: unknown) {
+    const mesaj = e instanceof Error ? e.message : "AI analiz yapılamadı"
+    console.error("[/api/ai/analiz]", mesaj)
+    return NextResponse.json({ error: `AI analiz yapılamadı: ${mesaj}` }, { status: 500 })
   }
 }

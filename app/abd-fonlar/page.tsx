@@ -153,7 +153,7 @@ export default function AbdFonlar() {
                     <tr key={f.kod} className="border-t border-gray-800 hover:bg-gray-800/40">
                       <td className="px-3 py-2.5">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono font-bold text-sky-400">{f.kod}</span>
+                          <Link href={`/abd-fon/${f.kod}`} className="font-mono font-bold text-sky-400 hover:underline">{f.kod}</Link>
                           <span className={`text-[10px] px-1.5 py-0.5 rounded ${f.tip === "ETF" ? "bg-blue-900/50 text-blue-300" : "bg-purple-900/50 text-purple-300"}`}>
                             {f.tip === "ETF" ? "ETF" : "FON"}
                           </span>
