@@ -6,12 +6,13 @@ import { useState, useEffect } from "react"
 import {
   TrendingUp, GitCompare, Calculator, Bell, BarChart2, Brain, Wallet,
   Newspaper, MessageCircle, CalendarDays, SearchCheck, Filter, Award,
-  Dices, PieChart, RefreshCcw, ShieldAlert, Zap, ChevronLeft, ChevronRight, Menu, X, Sun, Moon, Eye, Receipt, CalendarClock, Sunset, TrendingDown
+  Dices, PieChart, RefreshCcw, ShieldAlert, Zap, ChevronLeft, ChevronRight, Menu, X, Sun, Moon, Eye, Receipt, CalendarClock, Sunset, TrendingDown, Lightbulb, Coins, Globe
 } from "lucide-react"
 import { useTheme } from "./ThemeProvider"
 
 const LINKLER = [
   { href: "/", label: "Fonlar", icon: TrendingUp },
+  { href: "/abd-fonlar", label: "ABD Fonları", icon: Globe },
   { href: "/tavsiye", label: "Tavsiye", icon: Brain },
   { href: "/screener", label: "Screener", icon: Filter },
   { href: "/portfoy-olustur", label: "AI Portföy", icon: Wallet },
@@ -31,6 +32,8 @@ const LINKLER = [
   { href: "/dca", label: "DCA Hesap", icon: CalendarClock },
   { href: "/emeklilik", label: "Emeklilik", icon: Sunset },
   { href: "/vergi", label: "Vergi Hesap", icon: Receipt },
+  { href: "/vergi-optimizasyon", label: "Vergi Optim.", icon: Lightbulb },
+  { href: "/gider-karsilastirma", label: "Gider Karşılaştır", icon: Coins },
   { href: "/drawdown", label: "Drawdown", icon: TrendingDown },
   { href: "/izleme-listesi", label: "İzleme Listesi", icon: Eye },
   { href: "/alarmlar", label: "Alarmlar", icon: Bell },

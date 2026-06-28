@@ -46,7 +46,10 @@ export function volatiliteHesapla(veriler: TefasVeri[]): number | null {
   return Math.sqrt(varyans) * Math.sqrt(252) * 100 // yıllıklaştırılmış %
 }
 
-export function sharpeHesapla(veriler: TefasVeri[]): number | null {
+export function sharpeHesapla(
+  veriler: TefasVeri[],
+  risksizGetiriYillik = RISKSIZ_GETIRI_YILLIK
+): number | null {
   if (veriler.length < 10) return null
 
   const sirali = [...veriler].sort((a, b) => Number(a.TARIH) - Number(b.TARIH))
@@ -62,7 +65,7 @@ export function sharpeHesapla(veriler: TefasVeri[]): number | null {
 
   if (!vol || vol === 0) return null
 
-  return ((yillikGetiri - RISKSIZ_GETIRI_YILLIK) / (vol / 100))
+  return ((yillikGetiri - risksizGetiriYillik) / (vol / 100))
 }
 
 export function maxDrawdownHesapla(veriler: TefasVeri[]): number | null {
