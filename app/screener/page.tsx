@@ -61,15 +61,42 @@ export default function Screener() {
   const [siralama, setSiralama] = useState<SiralamaAlani>("getiri1Y")
   const [siralamaYon, setSiralamaYon] = useState<"desc" | "asc">("desc")
   const [fontip, setFontip] = useState("YAT")
+  const [pazar, setPazar] = useState<"TEFAS" | "ABD">("TEFAS")
+  const [yuklenenPazar, setYuklenenPazar] = useState<"TEFAS" | "ABD">("TEFAS")
 
   const fonlariYukle = async () => {
     setYukleniyor(true)
     setHata(null)
     try {
-      const res = await fetch(`/api/tefas/analiz?fontip=${fontip}`)
-      const json = await res.json()
-      if (json.error) throw new Error(json.error)
-      setFonlar(json.data)
+      if (pazar === "ABD") {
+        const res = await fetch(`/api/us/fonlar`)
+        const json = await res.json()
+        if (json.error) throw new Error(json.error)
+        const mapped: FonAnaliz[] = (json.data as Array<Record<string, unknown>>).map((f) => ({
+          kod: f.kod as string,
+          unvan: f.unvan as string,
+          sonFiyat: f.sonFiyat as number,
+          portfoyBuyukluk: 0,
+          kisiSayisi: 0,
+          getiri1H: f.getiri1H as number | null,
+          getiri1A: f.getiri1A as number | null,
+          getiri3A: f.getiri3A as number | null,
+          getiri6A: f.getiri6A as number | null,
+          getiri1Y: f.getiri1Y as number | null,
+          volatilite: f.volatilite as number | null,
+          sharpeOrani: f.sharpeOrani as number | null,
+          maxDrawdown: f.maxDrawdown as number | null,
+          fonTipi: "YAT",
+        }))
+        setFonlar(mapped)
+        setYuklenenPazar("ABD")
+      } else {
+        const res = await fetch(`/api/tefas/analiz?fontip=${fontip}`)
+        const json = await res.json()
+        if (json.error) throw new Error(json.error)
+        setFonlar(json.data)
+        setYuklenenPazar("TEFAS")
+      }
     } catch (e: any) {
       setHata(e.message)
     } finally {
@@ -161,11 +188,17 @@ export default function Screener() {
             ))}
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <div className="flex bg-gray-800 rounded-lg p-1 mr-2">
-              <button onClick={() => setFontip("YAT")} className={`px-3 py-1 rounded text-sm transition-colors ${fontip === "YAT" ? "bg-teal-600 text-white" : "text-gray-400"}`}>YAT</button>
-              <button onClick={() => setFontip("EMK")} className={`px-3 py-1 rounded text-sm transition-colors ${fontip === "EMK" ? "bg-teal-600 text-white" : "text-gray-400"}`}>EMK</button>
+              <button onClick={() => setPazar("TEFAS")} className={`px-3 py-1 rounded text-sm transition-colors ${pazar === "TEFAS" ? "bg-teal-600 text-white" : "text-gray-400"}`}>TEFAS</button>
+              <button onClick={() => setPazar("ABD")} className={`px-3 py-1 rounded text-sm transition-colors ${pazar === "ABD" ? "bg-sky-600 text-white" : "text-gray-400"}`}>ABD</button>
             </div>
+            {pazar === "TEFAS" && (
+              <div className="flex bg-gray-800 rounded-lg p-1 mr-2">
+                <button onClick={() => setFontip("YAT")} className={`px-3 py-1 rounded text-sm transition-colors ${fontip === "YAT" ? "bg-teal-600 text-white" : "text-gray-400"}`}>YAT</button>
+                <button onClick={() => setFontip("EMK")} className={`px-3 py-1 rounded text-sm transition-colors ${fontip === "EMK" ? "bg-teal-600 text-white" : "text-gray-400"}`}>EMK</button>
+              </div>
+            )}
             <button
               onClick={fonlariYukle}
               disabled={yukleniyor}
@@ -181,6 +214,7 @@ export default function Screener() {
             )}
           </div>
           {hata && <p className="text-red-400 text-sm mt-2">{hata}</p>}
+          {pazar === "ABD" && <p className="text-sky-400/70 text-xs mt-2">ABD modunda portföy büyüklüğü/kişi sayısı verisi yoktur; &quot;Min Portföy&quot; filtresi ve &quot;Büyük Fon&quot; ön ayarı ABD fonlarını eler.</p>}
         </div>
 
         {filtrelenmis.length > 0 && (
@@ -201,7 +235,11 @@ export default function Screener() {
                   {filtrelenmis.slice(0, 100).map((fon) => (
                     <tr key={fon.kod} className="border-t border-gray-800 hover:bg-gray-800/50 transition-colors">
                       <td className="px-4 py-3">
-                        <Link href={`/fon/${fon.kod}`} className="font-mono font-bold text-blue-400 hover:underline">{fon.kod}</Link>
+                        {yuklenenPazar === "ABD" ? (
+                          <a href={`https://finance.yahoo.com/quote/${fon.kod}`} target="_blank" rel="noopener noreferrer" className="font-mono font-bold text-sky-400 hover:underline">{fon.kod}</a>
+                        ) : (
+                          <Link href={`/fon/${fon.kod}`} className="font-mono font-bold text-blue-400 hover:underline">{fon.kod}</Link>
+                        )}
                         <span className="text-gray-500 text-xs ml-2">{fon.unvan.substring(0, 38)}</span>
                       </td>
                       <td className={`px-4 py-3 text-right font-mono text-xs ${getiriRenk(fon.getiri1Y)}`}>
@@ -217,7 +255,7 @@ export default function Screener() {
                         {fon.volatilite !== null ? `%${fon.volatilite.toFixed(1)}` : "-"}
                       </td>
                       <td className="px-4 py-3 text-right text-xs text-gray-400">
-                        ₺{(fon.portfoyBuyukluk / 1e6).toFixed(0)}M
+                        {yuklenenPazar === "ABD" ? "—" : `₺${(fon.portfoyBuyukluk / 1e6).toFixed(0)}M`}
                       </td>
                     </tr>
                   ))}

@@ -15,6 +15,14 @@ interface FonVeri {
   unvan: string
   veriler: TefasVeri[]
   renk: string
+  paraBirimi: string
+}
+
+function fiyatFormat(v: number | undefined, paraBirimi: string): string {
+  if (v == null) return "-"
+  if (paraBirimi === "TRY") return `₺${v.toFixed(6)}`
+  const sembol = paraBirimi === "USD" ? "$" : `${paraBirimi} `
+  return `${sembol}${v.toFixed(2)}`
 }
 
 function normalizeFiyat(veriler: TefasVeri[]): { tarih: string; deger: number }[] {
@@ -33,6 +41,7 @@ export default function Karsilastirma() {
   const [yukleniyor, setYukleniyor] = useState(false)
   const [hata, setHata] = useState<string | null>(null)
   const [fontip, setFontip] = useState("YAT")
+  const [pazar, setPazar] = useState<"TEFAS" | "ABD">("TEFAS")
   const [aiAnaliz, setAiAnaliz] = useState<string | null>(null)
   const [aiYukleniyor, setAiYukleniyor] = useState(false)
   const [aiHata, setAiHata] = useState<string | null>(null)
@@ -73,16 +82,34 @@ export default function Karsilastirma() {
     setYukleniyor(true)
     setHata(null)
     try {
-      const res = await fetch(`/api/tefas/fon/${kod}?fontip=${fontip}&gun=365`)
-      if (!res.ok) throw new Error("Fon bulunamadı")
-      const json = await res.json()
-      if (!json.veriler?.length) throw new Error("Veri yok")
+      let veriler: TefasVeri[]
+      let unvan: string
+      let paraBirimi: string
+
+      if (pazar === "ABD") {
+        const res = await fetch(`/api/us/fon/${kod}`)
+        if (!res.ok) throw new Error("ABD fonu bulunamadı")
+        const json = await res.json()
+        if (!json.veriler?.length) throw new Error("Veri yok")
+        veriler = json.veriler
+        unvan = json.analiz?.unvan || json.veriler[0]?.FONUNVAN || kod
+        paraBirimi = json.analiz?.paraBirimi || "USD"
+      } else {
+        const res = await fetch(`/api/tefas/fon/${kod}?fontip=${fontip}&gun=365`)
+        if (!res.ok) throw new Error("Fon bulunamadı")
+        const json = await res.json()
+        if (!json.veriler?.length) throw new Error("Veri yok")
+        veriler = json.veriler
+        unvan = json.veriler[0]?.FONUNVAN || kod
+        paraBirimi = "TRY"
+      }
 
       const yeni: FonVeri = {
         kod,
-        unvan: json.veriler[0]?.FONUNVAN || kod,
-        veriler: json.veriler,
+        unvan,
+        veriler,
         renk: RENKLER[fonlar.length],
+        paraBirimi,
       }
       setFonlar([...fonlar, yeni])
       setAramaKod("")
@@ -141,7 +168,7 @@ export default function Karsilastirma() {
     const ay30 = sirali.find((v) => Number(v.TARIH) >= Date.now() - 30 * 86400000)
     const getiri1A = ay30 && son ? ((son - ay30.FIYAT) / ay30.FIYAT) * 100 : null
 
-    return { kod: f.kod, unvan: f.unvan, renk: f.renk, toplam, getiri1A, sonFiyat: son }
+    return { kod: f.kod, unvan: f.unvan, renk: f.renk, toplam, getiri1A, sonFiyat: son, paraBirimi: f.paraBirimi }
   })
 
   return (
@@ -156,20 +183,26 @@ export default function Karsilastirma() {
 
         {/* Fon ekleme */}
         <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 mb-6">
-          <p className="text-gray-400 text-sm mb-3">Karşılaştırmak istediğiniz fon kodlarını ekleyin (max 5)</p>
-          <div className="flex gap-2 mb-3">
+          <p className="text-gray-400 text-sm mb-3">Karşılaştırmak istediğiniz fonları ekleyin (max 5). TEFAS ve ABD fonlarını karıştırabilirsiniz — grafik normalize (% bazlı) olduğu için para birimi farkı sorun olmaz.</p>
+          <div className="flex flex-wrap gap-2 mb-3">
             <div className="flex bg-gray-800 rounded-lg p-1">
-              <button onClick={() => setFontip("YAT")} className={`px-3 py-1 rounded text-sm transition-colors ${fontip === "YAT" ? "bg-blue-600 text-white" : "text-gray-400"}`}>YAT</button>
-              <button onClick={() => setFontip("EMK")} className={`px-3 py-1 rounded text-sm transition-colors ${fontip === "EMK" ? "bg-blue-600 text-white" : "text-gray-400"}`}>EMK</button>
+              <button onClick={() => setPazar("TEFAS")} className={`px-3 py-1 rounded text-sm transition-colors ${pazar === "TEFAS" ? "bg-blue-600 text-white" : "text-gray-400"}`}>TEFAS</button>
+              <button onClick={() => setPazar("ABD")} className={`px-3 py-1 rounded text-sm transition-colors ${pazar === "ABD" ? "bg-sky-600 text-white" : "text-gray-400"}`}>ABD</button>
             </div>
+            {pazar === "TEFAS" && (
+              <div className="flex bg-gray-800 rounded-lg p-1">
+                <button onClick={() => setFontip("YAT")} className={`px-3 py-1 rounded text-sm transition-colors ${fontip === "YAT" ? "bg-blue-600 text-white" : "text-gray-400"}`}>YAT</button>
+                <button onClick={() => setFontip("EMK")} className={`px-3 py-1 rounded text-sm transition-colors ${fontip === "EMK" ? "bg-blue-600 text-white" : "text-gray-400"}`}>EMK</button>
+              </div>
+            )}
             <input
               type="text"
               value={aramaKod}
               onChange={(e) => setAramaKod(e.target.value.toUpperCase())}
               onKeyDown={(e) => e.key === "Enter" && fonEkle()}
-              placeholder="Fon kodu (örn: AAK)"
-              className="flex-1 bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-blue-500 placeholder-gray-500"
-              maxLength={6}
+              placeholder={pazar === "ABD" ? "Sembol (örn: SPY)" : "Fon kodu (örn: AAK)"}
+              className="flex-1 min-w-[160px] bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:border-blue-500 placeholder-gray-500"
+              maxLength={pazar === "ABD" ? 8 : 6}
             />
             <button
               onClick={fonEkle}
@@ -235,7 +268,7 @@ export default function Karsilastirma() {
                         <span className="font-mono font-bold" style={{ color: f.renk }}>{f.kod}</span>
                         <span className="text-gray-400 text-xs ml-2">{f.unvan.substring(0, 35)}...</span>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono">₺{f.sonFiyat?.toFixed(6) || "-"}</td>
+                      <td className="px-4 py-3 text-right font-mono">{fiyatFormat(f.sonFiyat, f.paraBirimi)}</td>
                       <td className={`px-4 py-3 text-right font-mono ${f.getiri1A !== null ? (f.getiri1A >= 0 ? "text-green-400" : "text-red-400") : "text-gray-400"}`}>
                         {f.getiri1A !== null ? `${f.getiri1A >= 0 ? "+" : ""}${f.getiri1A.toFixed(2)}%` : "-"}
                       </td>

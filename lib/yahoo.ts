@@ -130,3 +130,17 @@ export async function usFonlariGetir(): Promise<UsFonAnaliz[]> {
   })
   return sonuc.veri
 }
+
+/**
+ * Tek bir ABD fonunun fiyat serisi (TefasVeri[] biçiminde) + analizi.
+ * Karşılaştırma/grafik sayfalarının TEFAS ile aynı veri şeklini kullanması içindir.
+ * Küratörlü evrenle sınırlı değildir; geçerli herhangi bir sembol çekilebilir.
+ */
+export async function usFonGecmisGetir(
+  sembol: string
+): Promise<{ veriler: TefasVeri[]; analiz: UsFonAnaliz } | null> {
+  const kod = sembol.trim().toUpperCase()
+  const c = await chartCek(kod)
+  if (!c) return null
+  return { veriler: c.seri, analiz: analizEt(c) }
+}
