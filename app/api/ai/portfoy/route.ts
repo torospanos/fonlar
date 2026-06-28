@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAIClient, AI_MODEL, AI_THINKING } from "@/lib/ai"
 import { FonAnaliz } from "@/lib/types"
 import { YatirimciProfili } from "@/lib/recommendation"
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic"
+// AI üretimi 15-35 sn sürebilir; Vercel'in 10 sn'lik varsayılan limitini aşar.
+export const maxDuration = 60
 
 const PROFIL_ADI: Record<YatirimciProfili, string> = {
   muhafazakar: "Muhafazakâr (düşük risk, sermaye koruma öncelikli)",

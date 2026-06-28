@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { usFonGecmisGetir } from "@/lib/yahoo"
 export const dynamic = "force-dynamic"
+export const maxDuration = 60
 
 /** Tek bir ABD fonunun fiyat serisi + analizi (Yahoo Finance). */
 export async function GET(

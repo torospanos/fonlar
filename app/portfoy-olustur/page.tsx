@@ -20,6 +20,21 @@ function formatPara(v: number, abd = false) {
   return new Intl.NumberFormat(abd ? "en-US" : "tr-TR", { style: "currency", currency: abd ? "USD" : "TRY", maximumFractionDigits: 0 }).format(v)
 }
 
+/** Yanıtı güvenle JSON'a çevirir; hata durumunda gerçek mesajı/durum kodunu fırlatır. */
+async function jsonVeyaHata(res: Response) {
+  if (!res.ok) {
+    let mesaj = `Sunucu hatası (HTTP ${res.status})`
+    try {
+      const j = await res.json()
+      if (j?.error) mesaj = j.error
+    } catch {
+      // gövde JSON değil (örn. ağ geçidi zaman aşımı) — durum kodu mesajı kalsın
+    }
+    throw new Error(mesaj)
+  }
+  return res.json()
+}
+
 function PortfoyMetni({ metin }: { metin: string }) {
   const satirlar = metin.split("\n")
   return (
@@ -62,13 +77,11 @@ export default function PortfoyOlustur() {
     setRiskYukleniyor(true)
     setRiskRaporu(null)
     try {
-      const res = await fetch("/api/ai/risk-raporu", {
+      const json = await jsonVeyaHata(await fetch("/api/ai/risk-raporu", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ portfoyMetni, butce: parseFloat(butce), profil, sure, pazar }),
-      })
-      const json = await res.json()
-      if (json.error) throw new Error(json.error)
+      }))
       setRiskRaporu(json.rapor)
     } catch (e: any) {
       setRiskRaporu(`Hata: ${e.message}`)
@@ -88,28 +101,24 @@ export default function PortfoyOlustur() {
       setAdim("veri")
       let tumFonlar: FonAnaliz[]
       if (abd) {
-        const usRes = await fetch(`/api/us/fonlar`)
-        const usJson = await usRes.json()
-        if (usJson.error) throw new Error(usJson.error)
+        const usJson = await jsonVeyaHata(await fetch(`/api/us/fonlar`))
         tumFonlar = (usJson.data as Array<Record<string, unknown>>).map(abdFonuFonAnaliz)
       } else {
-        const analizRes = await fetch(`/api/tefas/analiz?fontip=${fontip}`)
-        const analizJson = await analizRes.json()
-        if (analizJson.error) throw new Error(analizJson.error)
+        const analizJson = await jsonVeyaHata(await fetch(`/api/tefas/analiz?fontip=${fontip}`))
         tumFonlar = analizJson.data
       }
+
+      if (!tumFonlar?.length) throw new Error("Fon verisi boş döndü, lütfen tekrar deneyin")
 
       const enIyiler = enIyiFonlar(tumFonlar, profil, 25).map((t) => t.fon)
 
       // 2. AI ile portföy oluştur
       setAdim("ai")
-      const portfoyRes = await fetch("/api/ai/portfoy", {
+      const portfoyJson = await jsonVeyaHata(await fetch("/api/ai/portfoy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ butce: parseFloat(butce), profil, sure, fonlar: enIyiler, pazar }),
-      })
-      const portfoyJson = await portfoyRes.json()
-      if (portfoyJson.error) throw new Error(portfoyJson.error)
+      }))
 
       setSonuc(portfoyJson.portfoy)
     } catch (e: any) {

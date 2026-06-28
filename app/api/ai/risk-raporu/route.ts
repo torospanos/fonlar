@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getAIClient, AI_MODEL, AI_THINKING } from "@/lib/ai"
 import { YatirimciProfili } from "@/lib/recommendation"
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic"
+// AI üretimi uzun sürebilir; Vercel'in 10 sn'lik varsayılan limitini aşar.
+export const maxDuration = 60
 
 export async function POST(req: NextRequest) {
   if (!process.env.GROQ_API_KEY) {
