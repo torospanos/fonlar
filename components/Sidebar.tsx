@@ -6,7 +6,7 @@ import { useState, useEffect } from "react"
 import {
   TrendingUp, GitCompare, Calculator, Bell, BarChart2, Brain, Wallet,
   Newspaper, MessageCircle, CalendarDays, SearchCheck, Filter, Award,
-  Dices, PieChart, RefreshCcw, ShieldAlert, Zap, ChevronLeft, ChevronRight, Menu, X, Sun, Moon, Eye, Receipt, CalendarClock, Sunset, TrendingDown, Lightbulb, Coins, Globe
+  Dices, PieChart, RefreshCcw, ShieldAlert, Zap, ChevronLeft, ChevronRight, Menu, X, Sun, Moon, Eye, Receipt, CalendarClock, Sunset, TrendingDown, Lightbulb, Coins, Globe, Trophy
 } from "lucide-react"
 import { useTheme } from "./ThemeProvider"
 
@@ -29,6 +29,7 @@ const LINKLER = [
   { href: "/risk-testi", label: "Risk Testi", icon: ShieldAlert },
   { href: "/anomali", label: "Anomali", icon: Zap },
   { href: "/heatmap", label: "Isı Haritası", icon: BarChart2 },
+  { href: "/en-tutarli-fonlar", label: "En Tutarlı Fonlar", icon: Trophy },
   { href: "/dca", label: "DCA Hesap", icon: CalendarClock },
   { href: "/emeklilik", label: "Emeklilik", icon: Sunset },
   { href: "/vergi", label: "Vergi Hesap", icon: Receipt },

@@ -25,6 +25,7 @@ export interface FonAnaliz {
   volatilite: number | null
   sharpeOrani: number | null
   maxDrawdown: number | null
+  tutarlilikSkoru: number | null
   fonTipi: FonTipi
 }
 

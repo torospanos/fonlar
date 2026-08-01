@@ -21,6 +21,7 @@ export function abdFonuFonAnaliz(f: Record<string, unknown>): FonAnaliz {
     volatilite: (f.volatilite ?? null) as number | null,
     sharpeOrani: (f.sharpeOrani ?? null) as number | null,
     maxDrawdown: (f.maxDrawdown ?? null) as number | null,
+    tutarlilikSkoru: null,
     fonTipi: "YAT",
   }
 }

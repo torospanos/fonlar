@@ -109,7 +109,99 @@ export function fonAnalizEt(
     volatilite: volatiliteHesapla(veriler),
     sharpeOrani: sharpeHesapla(veriler),
     maxDrawdown: maxDrawdownHesapla(veriler),
+    tutarlilikSkoru: performansPersistansHesapla(veriler)?.tutarlilikSkoru ?? null,
     fonTipi: fontip,
+  }
+}
+
+const PERSISTANS_DONEM_GUN = 90 // çeyreklik dönemler
+
+export interface PersistansSonuc {
+  donemGetirileri: number[] // % olarak, sıralı (en eskiden en yeniye)
+  donemSayisi: number
+  kazandiranDonemOrani: number // 0-100
+  otokorelasyon: number | null // ardışık dönem getirileri arası lag-1 korelasyon (-1..1)
+  degiskenlikKatsayisi: number | null // |stdev / ortalama|, düşük = tutarlı
+  tutarlilikSkoru: number // 0-100 birleşik skor
+}
+
+function lag1Korelasyon(dizi: number[]): number | null {
+  if (dizi.length < 4) return null
+  const x = dizi.slice(0, -1)
+  const y = dizi.slice(1)
+  const n = x.length
+  const ortX = x.reduce((a, b) => a + b, 0) / n
+  const ortY = y.reduce((a, b) => a + b, 0) / n
+  let kovaryans = 0, varX = 0, varY = 0
+  for (let i = 0; i < n; i++) {
+    kovaryans += (x[i] - ortX) * (y[i] - ortY)
+    varX += (x[i] - ortX) ** 2
+    varY += (y[i] - ortY) ** 2
+  }
+  if (varX === 0 || varY === 0) return null
+  return kovaryans / Math.sqrt(varX * varY)
+}
+
+/**
+ * Fonun geçmiş fiyat serisini ardışık ~90 günlük dönemlere bölüp her dönemin
+ * getirisini hesaplar; kazandıran dönem oranı, ardışık dönemler arası
+ * otokorelasyon ve değişkenlik katsayısını birleştirerek 0-100 arası bir
+ * "tutarlılık skoru" üretir. TEFAS'ta portföy yönetim şirketi alanı
+ * bulunmadığından skor fon bazlıdır (o fonu yöneten ekibin performansının
+ * zaman içindeki istikrarına dair bir vekil gösterge).
+ */
+export function performansPersistansHesapla(veriler: TefasVeri[]): PersistansSonuc | null {
+  if (veriler.length < 30) return null
+
+  const sirali = [...veriler].sort((a, b) => Number(a.TARIH) - Number(b.TARIH))
+  const ilkTs = Number(sirali[0].TARIH)
+  const sonTs = Number(sirali[sirali.length - 1].TARIH)
+  const gunMs = 24 * 60 * 60 * 1000
+  const toplamGun = (sonTs - ilkTs) / gunMs
+
+  if (toplamGun < PERSISTANS_DONEM_GUN * 2) return null
+
+  const donemSayisi = Math.floor(toplamGun / PERSISTANS_DONEM_GUN)
+  const sinirlar = Array.from({ length: donemSayisi + 1 }, (_, i) => ilkTs + i * PERSISTANS_DONEM_GUN * gunMs)
+
+  const noktalar = sinirlar.map((hedef) =>
+    sirali.reduce((prev, curr) =>
+      Math.abs(Number(curr.TARIH) - hedef) < Math.abs(Number(prev.TARIH) - hedef) ? curr : prev
+    )
+  )
+
+  const donemGetirileri: number[] = []
+  for (let i = 1; i < noktalar.length; i++) {
+    const onceki = noktalar[i - 1].FIYAT
+    const simdi = noktalar[i].FIYAT
+    if (onceki > 0) donemGetirileri.push(((simdi - onceki) / onceki) * 100)
+  }
+
+  if (donemGetirileri.length < 3) return null
+
+  const kazandiranDonemOrani =
+    (donemGetirileri.filter((g) => g > 0).length / donemGetirileri.length) * 100
+
+  const otokorelasyon = lag1Korelasyon(donemGetirileri)
+
+  const ort = donemGetirileri.reduce((a, b) => a + b, 0) / donemGetirileri.length
+  const varyans =
+    donemGetirileri.reduce((s, g) => s + (g - ort) ** 2, 0) / donemGetirileri.length
+  const stdSapma = Math.sqrt(varyans)
+  const degiskenlikKatsayisi = ort !== 0 ? Math.abs(stdSapma / ort) : null
+
+  let skor = kazandiranDonemOrani
+  if (degiskenlikKatsayisi !== null) skor -= Math.min(30, degiskenlikKatsayisi * 10)
+  if (otokorelasyon !== null) skor += otokorelasyon * 15
+  skor = Math.max(0, Math.min(100, skor))
+
+  return {
+    donemGetirileri,
+    donemSayisi: donemGetirileri.length,
+    kazandiranDonemOrani,
+    otokorelasyon,
+    degiskenlikKatsayisi,
+    tutarlilikSkoru: skor,
   }
 }
 

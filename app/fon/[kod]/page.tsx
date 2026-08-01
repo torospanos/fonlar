@@ -8,7 +8,7 @@ import {
   ResponsiveContainer, ReferenceLine, AreaChart, Area,
   PieChart, Pie, Cell
 } from "recharts"
-import { ArrowLeft, Bell, Sparkles, RefreshCw, TrendingUp, Eye, Check } from "lucide-react"
+import { ArrowLeft, Bell, Sparkles, RefreshCw, TrendingUp, Eye, Check, Award } from "lucide-react"
 import { TefasVeri, FonAnaliz, Alarm } from "@/lib/types"
 import { fonTavsiyelendir, DERECE_LABEL, DERECE_RENK, YatirimciProfili } from "@/lib/recommendation"
 import { reelGetiri, EnflasyonDonem, Donem } from "@/lib/enflasyon"
@@ -16,6 +16,15 @@ import { reelGetiri, EnflasyonDonem, Donem } from "@/lib/enflasyon"
 type Periyot = "1H" | "1A" | "3A" | "6A" | "1Y"
 
 type KiyasGetiri = { kod: string; ad: string; getiri: number; fonMu: boolean }
+
+interface PersistansSonuc {
+  donemGetirileri: number[]
+  donemSayisi: number
+  kazandiranDonemOrani: number
+  otokorelasyon: number | null
+  degiskenlikKatsayisi: number | null
+  tutarlilikSkoru: number
+}
 
 const PERIYOT_GUN: Record<Periyot, number> = {
   "1H": 7, "1A": 30, "3A": 90, "6A": 180, "1Y": 365
@@ -69,6 +78,33 @@ export default function FonDetay() {
   const [secilenProfil, setSecilenProfil] = useState<YatirimciProfili>("dengeli")
   const [sentiment, setSentiment] = useState<string | null>(null)
   const [sentimentYukleniyor, setSentimentYukleniyor] = useState(false)
+  const [persistans, setPersistans] = useState<PersistansSonuc | null>(null)
+  const [persistansYorum, setPersistansYorum] = useState<string | null>(null)
+  const [persistansYukleniyor, setPersistansYukleniyor] = useState(false)
+  const [persistansHata, setPersistansHata] = useState<string | null>(null)
+
+  const persistansIste = async () => {
+    if (!analiz) return
+    setPersistansYukleniyor(true)
+    setPersistansHata(null)
+    setPersistans(null)
+    setPersistansYorum(null)
+    try {
+      const res = await fetch("/api/ai/persistans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kod, unvan: analiz.unvan, fontip }),
+      })
+      const json = await res.json()
+      if (json.error) throw new Error(json.error)
+      setPersistans(json.sonuc)
+      setPersistansYorum(json.yorum)
+    } catch (e: unknown) {
+      setPersistansHata(e instanceof Error ? e.message : "Tutarlılık analizi alınamadı")
+    } finally {
+      setPersistansYukleniyor(false)
+    }
+  }
 
   const sentimentIste = async () => {
     if (!analiz) return
@@ -580,6 +616,92 @@ export default function FonDetay() {
             {sentiment && (
               <div className="bg-cyan-900/20 border border-cyan-800 rounded-xl p-4">
                 <p className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{sentiment}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Performans Tutarlılığı (Persistence) */}
+        {analiz && (
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 mt-4">
+            <h2 className="font-semibold text-white mb-1 flex items-center gap-2">
+              <Award size={16} className="text-amber-400" /> Performans Tutarlılığı
+            </h2>
+            <p className="text-gray-500 text-xs mb-4">
+              Fonun ~90 günlük dönemlere bölünmüş getiri geçmişinden türetilen tutarlılık skoru — tek dönemlik şansı, uzun vadeli istikrardan ayırmayı amaçlar.
+            </p>
+
+            {!persistans && !persistansYukleniyor && (
+              <button
+                onClick={persistansIste}
+                className="w-full flex items-center justify-center gap-2 bg-amber-900/40 hover:bg-amber-800/50 border border-amber-700 text-amber-300 rounded-lg py-2.5 text-sm font-medium transition-colors"
+              >
+                <Award size={14} /> Tutarlılık Skorunu Hesapla
+              </button>
+            )}
+
+            {persistansYukleniyor && (
+              <div className="flex items-center gap-2 justify-center text-amber-300 text-sm py-3">
+                <RefreshCw size={14} className="animate-spin" /> Geçmiş dönemler analiz ediliyor...
+              </div>
+            )}
+
+            {persistansHata && (
+              <p className="text-red-400 text-xs mt-2">
+                {persistansHata === "API key ayarlanmamış"
+                  ? "Bu analiz için .env.local dosyasına GROQ_API_KEY ekleyin."
+                  : persistansHata}
+              </p>
+            )}
+
+            {persistans && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="bg-gray-800 rounded-lg px-3 py-3 text-center">
+                    <p className="text-gray-500 text-xs mb-1">Tutarlılık Skoru</p>
+                    <p className={`text-xl font-bold ${persistans.tutarlilikSkoru >= 65 ? "text-green-400" : persistans.tutarlilikSkoru >= 40 ? "text-yellow-400" : "text-red-400"}`}>
+                      {persistans.tutarlilikSkoru.toFixed(0)} / 100
+                    </p>
+                  </div>
+                  <div className="bg-gray-800 rounded-lg px-3 py-3 text-center">
+                    <p className="text-gray-500 text-xs mb-1">Kazandıran Dönem</p>
+                    <p className="text-xl font-bold text-white">%{persistans.kazandiranDonemOrani.toFixed(0)}</p>
+                  </div>
+                  <div className="bg-gray-800 rounded-lg px-3 py-3 text-center">
+                    <p className="text-gray-500 text-xs mb-1">Otokorelasyon</p>
+                    <p className="text-xl font-bold text-white">
+                      {persistans.otokorelasyon !== null ? persistans.otokorelasyon.toFixed(2) : "-"}
+                    </p>
+                  </div>
+                  <div className="bg-gray-800 rounded-lg px-3 py-3 text-center">
+                    <p className="text-gray-500 text-xs mb-1">Dönem Sayısı</p>
+                    <p className="text-xl font-bold text-white">{persistans.donemSayisi}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-end gap-1 h-16">
+                  {persistans.donemGetirileri.map((g, i) => {
+                    const maxAbs = Math.max(...persistans.donemGetirileri.map((v) => Math.abs(v)), 1)
+                    const yukseklik = Math.max(4, (Math.abs(g) / maxAbs) * 100)
+                    return (
+                      <div key={i} className="flex-1 flex flex-col justify-end h-full" title={`Çeyrek ${i + 1}: ${g >= 0 ? "+" : ""}${g.toFixed(2)}%`}>
+                        <div
+                          className={`rounded-sm ${g >= 0 ? "bg-green-600/70" : "bg-red-600/70"}`}
+                          style={{ height: `${yukseklik}%` }}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {persistansYorum && (
+                  <div className="bg-amber-900/20 border border-amber-800 rounded-xl p-4">
+                    <div className="flex items-center gap-1.5 mb-3 text-amber-300 text-xs font-semibold">
+                      <Sparkles size={12} /> AI YORUMU
+                    </div>
+                    <div className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{persistansYorum}</div>
+                  </div>
+                )}
               </div>
             )}
           </div>
