@@ -18,10 +18,10 @@ export function getAIClient(): OpenAI {
 }
 
 /** Aktif model. Sağlayıcı/model değişimi tek yerden yapılır. */
-export const AI_MODEL = "z-ai/glm-5.1"
+export const AI_MODEL = "nvidia/nemotron-3-super-120b-a12b"
 
 /**
- * GLM-5.1 bir reasoning modeli. Buradaki `max_tokens` bütçeleri küçük (300–1800);
+ * Nemotron bir reasoning modeli. Buradaki `max_tokens` bütçeleri küçük (300–1800);
  * düşünme açık kalırsa reasoning token'ları bütçeyi tüketir ve `content` boş
  * döner. Bu yüzden düşünmeyi kapatıyoruz. (NVIDIA'ya özel gövde alanı; OpenAI
  * SDK bilinmeyen gövde alanlarını olduğu gibi iletir.)
