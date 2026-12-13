@@ -7,6 +7,7 @@ import {
 } from "recharts"
 import { ArrowLeft, Plus, X, Sparkles, RefreshCw } from "lucide-react"
 import { TefasVeri } from "@/lib/types"
+import AiMetni from "@/components/AiMetni"
 
 const RENKLER = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"]
 
@@ -308,7 +309,7 @@ export default function Karsilastirma() {
                 {aiHata && <p className="text-red-400 text-xs mb-2">{aiHata}</p>}
                 {aiAnaliz && (
                   <div className="bg-purple-900/20 border border-purple-800 rounded-lg p-3">
-                    <p className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{aiAnaliz}</p>
+                    <AiMetni metin={aiAnaliz} />
                   </div>
                 )}
               </div>

@@ -7,6 +7,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine
 } from "recharts"
 import { TefasVeri } from "@/lib/types"
+import AiMetni from "@/components/AiMetni"
 
 interface DrawdownNokta {
   tarih: string
@@ -321,7 +322,7 @@ export default function DrawdownAnaliz() {
               )}
               {aiAnaliz && (
                 <div className="bg-purple-900/20 border border-purple-800 rounded-lg p-3">
-                  <p className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{aiAnaliz}</p>
+                  <AiMetni metin={aiAnaliz} />
                 </div>
               )}
             </div>

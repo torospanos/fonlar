@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react"
 import Link from "next/link"
 import { ArrowLeft, Bell, BellOff, Trash2, CheckCircle, Sparkles, RefreshCw, ChevronDown, ChevronUp } from "lucide-react"
 import { Alarm } from "@/lib/types"
+import AiMetni from "@/components/AiMetni"
 
 function AlarmAiYorum({ alarm, guncelFiyat }: { alarm: Alarm; guncelFiyat: number }) {
   const [analiz, setAnaliz] = useState<string | null>(null)
@@ -59,8 +60,8 @@ function AlarmAiYorum({ alarm, guncelFiyat }: { alarm: Alarm; guncelFiyat: numbe
             {acik ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
           </button>
           {acik && (
-            <div className="bg-purple-900/20 border border-purple-800 rounded-lg p-2.5 text-xs text-gray-300 leading-relaxed whitespace-pre-wrap">
-              {analiz}
+            <div className="bg-purple-900/20 border border-purple-800 rounded-lg p-2.5">
+              <AiMetni metin={analiz} kucuk />
             </div>
           )}
         </div>

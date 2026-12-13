@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, Plus, Trash2, Sparkles, RefreshCw, Scale } from "lucide-react"
 import { YatirimciProfili } from "@/lib/recommendation"
+import AiMetni from "@/components/AiMetni"
 
 interface Pozisyon {
   kod: string
@@ -24,21 +25,6 @@ const PROFILLER: { id: YatirimciProfili; label: string }[] = [
   { id: "dengeli", label: "Dengeli" },
   { id: "agresif", label: "Agresif" },
 ]
-
-function AiMetni({ metin }: { metin: string }) {
-  return (
-    <div className="space-y-1.5">
-      {metin.split("\n").map((satir, i) => {
-        if (satir.startsWith("**") && satir.endsWith("**"))
-          return <h3 key={i} className="text-white font-bold mt-4 mb-1 first:mt-0">{satir.replace(/\*\*/g, "")}</h3>
-        if (satir.startsWith("- "))
-          return <p key={i} className="text-gray-300 text-sm ml-3">• {satir.slice(2)}</p>
-        if (satir.trim() === "") return <div key={i} className="h-1" />
-        return <p key={i} className="text-gray-300 text-sm leading-relaxed">{satir}</p>
-      })}
-    </div>
-  )
-}
 
 export default function RebalanceSayfasi() {
   const [pozisyonlar, setPozisyonlar] = useState<Pozisyon[]>([{ kod: "", miktar: "" }])

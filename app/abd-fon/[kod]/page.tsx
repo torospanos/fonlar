@@ -10,6 +10,7 @@ import { ArrowLeft, ExternalLink, Globe, Sparkles, RefreshCw, Bell, Eye, Check, 
 import { TefasVeri, Alarm, IzlemeFon, KiyasGetiri } from "@/lib/types"
 import { fonTavsiyelendir, DERECE_LABEL, DERECE_RENK, YatirimciProfili } from "@/lib/recommendation"
 import { abdFonuFonAnaliz } from "@/lib/us-map"
+import AiMetni from "@/components/AiMetni"
 
 interface UsFonAnaliz {
   kod: string
@@ -507,7 +508,7 @@ export default function AbdFonDetay() {
               <div className="flex items-center gap-1.5 mb-3 text-purple-300 text-xs font-semibold">
                 <Sparkles size={12} /> AI ANALİZİ
               </div>
-              <div className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{aiAnaliz}</div>
+              <AiMetni metin={aiAnaliz} />
             </div>
           )}
         </div>
@@ -585,7 +586,7 @@ export default function AbdFonDetay() {
                   <div className="flex items-center gap-1.5 mb-3 text-amber-300 text-xs font-semibold">
                     <Sparkles size={12} /> AI YORUMU
                   </div>
-                  <div className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{persistansYorum}</div>
+                  <AiMetni metin={persistansYorum} />
                 </div>
               )}
             </div>

@@ -12,6 +12,7 @@ import { ArrowLeft, Bell, Sparkles, RefreshCw, TrendingUp, Eye, Check, Award } f
 import { TefasVeri, FonAnaliz, Alarm, IzlemeFon } from "@/lib/types"
 import { fonTavsiyelendir, DERECE_LABEL, DERECE_RENK, YatirimciProfili } from "@/lib/recommendation"
 import { reelGetiri, EnflasyonDonem, Donem } from "@/lib/enflasyon"
+import AiMetni from "@/components/AiMetni"
 
 type Periyot = "1H" | "1A" | "3A" | "6A" | "1Y"
 
@@ -583,7 +584,7 @@ export default function FonDetay() {
                 <div className="flex items-center gap-1.5 mb-3 text-purple-300 text-xs font-semibold">
                   <Sparkles size={12} /> CLAUDE AI ANALİZİ
                 </div>
-                <div className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{aiAnaliz}</div>
+                <AiMetni metin={aiAnaliz} />
               </div>
             )}
           </div>
@@ -610,7 +611,7 @@ export default function FonDetay() {
             )}
             {sentiment && (
               <div className="bg-cyan-900/20 border border-cyan-800 rounded-xl p-4">
-                <p className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{sentiment}</p>
+                <AiMetni metin={sentiment} />
               </div>
             )}
           </div>
@@ -694,7 +695,7 @@ export default function FonDetay() {
                     <div className="flex items-center gap-1.5 mb-3 text-amber-300 text-xs font-semibold">
                       <Sparkles size={12} /> AI YORUMU
                     </div>
-                    <div className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{persistansYorum}</div>
+                    <AiMetni metin={persistansYorum} />
                   </div>
                 )}
               </div>

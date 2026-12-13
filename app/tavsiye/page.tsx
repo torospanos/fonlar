@@ -8,6 +8,7 @@ import {
   YatirimciProfili, Tavsiye, enIyiFonlar,
   DERECE_LABEL, DERECE_RENK
 } from "@/lib/recommendation"
+import AiMetni from "@/components/AiMetni"
 
 const PROFILLER: { id: YatirimciProfili; label: string; aciklama: string; icon: any; renk: string }[] = [
   {
@@ -175,7 +176,7 @@ function TavsiyeKart({ tavsiye, profil }: { tavsiye: Tavsiye; profil: YatirimciP
               <div className="flex items-center gap-1.5 mb-2 text-purple-300 text-xs font-semibold">
                 <Sparkles size={12} /> CLAUDE AI ANALİZİ
               </div>
-              <p className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{aiAnaliz}</p>
+              <AiMetni metin={aiAnaliz} />
             </div>
           )}
         </div>

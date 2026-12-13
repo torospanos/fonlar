@@ -1,5 +1,11 @@
 import { FonAnaliz, Piyasa } from "./types"
 
+/** Türkçe yüzde gösterimi: işaret yüzde işaretinin önüne gelir (ör. "-%7.7"; "%-7.7" değil). */
+function yuzde(v: number, basamak = 1): string {
+  return v < 0 ? `-%${Math.abs(v).toFixed(basamak)}` : `%${v.toFixed(basamak)}`
+}
+
+
 export type YatirimciProfili = "muhafazakar" | "dengeli" | "agresif"
 
 export interface Tavsiye {
@@ -130,15 +136,15 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili, piyas
   if (fon.getiri1Y !== null) {
     const guclu = abd ? 25 : 80
     const iyi = abd ? 10 : 30
-    if (fon.getiri1Y > guclu) gerekceler.push(`1 yıllık getiri güçlü: %${fon.getiri1Y.toFixed(1)}`)
-    else if (fon.getiri1Y > iyi) gerekceler.push(`1 yıllık getiri iyi: %${fon.getiri1Y.toFixed(1)}`)
-    else if (fon.getiri1Y < 0) uyarilar.push(`1 yıllık getiri negatif: %${fon.getiri1Y.toFixed(1)}`)
+    if (fon.getiri1Y > guclu) gerekceler.push(`1 yıllık getiri güçlü: ${yuzde(fon.getiri1Y)}`)
+    else if (fon.getiri1Y > iyi) gerekceler.push(`1 yıllık getiri iyi: ${yuzde(fon.getiri1Y)}`)
+    else if (fon.getiri1Y < 0) uyarilar.push(`1 yıllık getiri negatif: ${yuzde(fon.getiri1Y)}`)
   }
 
   if (fon.getiri3A !== null) {
     const guclu = abd ? 8 : 15
-    if (fon.getiri3A > guclu) gerekceler.push(`3 aylık momentum güçlü: %${fon.getiri3A.toFixed(1)}`)
-    else if (fon.getiri3A < -5) uyarilar.push(`3 aylık momentum zayıf: %${fon.getiri3A.toFixed(1)}`)
+    if (fon.getiri3A > guclu) gerekceler.push(`3 aylık momentum güçlü: ${yuzde(fon.getiri3A)}`)
+    else if (fon.getiri3A < -5) uyarilar.push(`3 aylık momentum zayıf: ${yuzde(fon.getiri3A)}`)
   }
 
   if (fon.sharpeOrani !== null) {
@@ -149,9 +155,9 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili, piyas
 
   if (fon.volatilite !== null) {
     if (profil === "muhafazakar" && fon.volatilite < 10) {
-      gerekceler.push(`Düşük risk: volatilite %${fon.volatilite.toFixed(1)}`)
+      gerekceler.push(`Düşük risk: volatilite ${yuzde(fon.volatilite)}`)
     } else if (fon.volatilite > kriterler.maxVolatilite) {
-      uyarilar.push(`Profiliniz için yüksek volatilite: %${fon.volatilite.toFixed(1)} (max %${kriterler.maxVolatilite})`)
+      uyarilar.push(`Profiliniz için yüksek volatilite: ${yuzde(fon.volatilite)} (max %${kriterler.maxVolatilite})`)
     }
     if (profil === "agresif" && fon.volatilite < 8) {
       uyarilar.push(`Agresif profil için çok düşük risk`)
@@ -159,8 +165,8 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili, piyas
   }
 
   if (fon.maxDrawdown !== null) {
-    if (fon.maxDrawdown > -10) gerekceler.push(`Düşük maksimum kayıp: %${fon.maxDrawdown.toFixed(1)}`)
-    else if (fon.maxDrawdown < -35) uyarilar.push(`Yüksek maksimum kayıp riski: %${fon.maxDrawdown.toFixed(1)}`)
+    if (fon.maxDrawdown > -10) gerekceler.push(`Düşük maksimum kayıp: ${yuzde(fon.maxDrawdown)}`)
+    else if (fon.maxDrawdown < -35) uyarilar.push(`Yüksek maksimum kayıp riski: ${yuzde(fon.maxDrawdown)}`)
   }
 
   if (fon.portfoyBuyukluk > 1_000_000_000) {

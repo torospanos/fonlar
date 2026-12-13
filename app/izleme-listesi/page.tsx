@@ -69,22 +69,23 @@ export default function IzmeListesi() {
     const trKalemler = liste.filter(f => f.piyasa !== "US")
     const usKalemler = liste.filter(f => f.piyasa === "US")
 
-    // TR fonları toplu çek (her iki fon tipi)
-    const [yatRes, emkRes] = await Promise.allSettled([
-      fetch("/api/tefas/analiz?fontip=YAT").then(r => r.json()),
-      fetch("/api/tefas/analiz?fontip=EMK").then(r => r.json()),
-    ])
-    const yatFonlar: FonAnaliz[] = yatRes.status === "fulfilled" ? yatRes.value.data || [] : []
-    const emkFonlar: FonAnaliz[] = emkRes.status === "fulfilled" ? emkRes.value.data || [] : []
-    const tumTrFonlar = [...yatFonlar, ...emkFonlar]
-
     const yeniDetaylar: Record<string, FonAnaliz | null> = {}
-    for (const item of trKalemler) {
-      yeniDetaylar[fonAnahtari(item)] = tumTrFonlar.find(f => f.kod === item.kod) || null
-    }
 
-    // US fonları toplu uç olmadığı için tek tek çekilir
-    await Promise.all(usKalemler.map(async (item) => {
+    // TR fonları toplu uçtan çekilir; liste yalnızca ABD fonlarından oluşuyorsa TEFAS'a hiç
+    // gidilmez. Yanlış tiple kaydedilmiş fonlar da bulunabilsin diye iki tip birden aranır.
+    // ABD fonlarının toplu ucu olmadığı için tek tek çekilir. İki taraf paralel çalışır.
+    const trIs = (async () => {
+      if (trKalemler.length === 0) return
+      const sonuclar = await Promise.allSettled(
+        (["YAT", "EMK"] as const).map(tip => fetch(`/api/tefas/analiz?fontip=${tip}`).then(r => r.json()))
+      )
+      const tumTrFonlar: FonAnaliz[] = sonuclar.flatMap(r => r.status === "fulfilled" ? r.value.data || [] : [])
+      for (const item of trKalemler) {
+        yeniDetaylar[fonAnahtari(item)] = tumTrFonlar.find(f => f.kod === item.kod) || null
+      }
+    })()
+
+    const usIs = Promise.all(usKalemler.map(async (item) => {
       try {
         const res = await fetch(`/api/us/fon/${item.kod}`)
         const json = await res.json()
@@ -93,6 +94,8 @@ export default function IzmeListesi() {
         yeniDetaylar[fonAnahtari(item)] = null
       }
     }))
+
+    await Promise.all([trIs, usIs])
 
     setDetaylar(yeniDetaylar)
     setTumYukleniyor(false)
