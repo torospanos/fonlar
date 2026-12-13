@@ -4,7 +4,10 @@
 // Basitleştirmeler (sayfada da yasal uyarı veriliyor):
 //  - Hisse senedi yoğun fonlar (>%51 BIST hissesi) kazançta stopajdan muaftır;
 //    bu yüzden zararları da mahsuba konu edilmez (muaf araç).
-//  - Diğer yatırım fonları ve para piyasası fonları %10 stopaja tabidir.
+//  - Diğer yatırım fonları ve para piyasası fonları gerçek kişilerde %17,5 stopaja tabidir
+//    (09.07.2025 ve sonrasında alınan paylar; öncesinde alınanlarda alım tarihindeki
+//    eski oran geçerlidir — %10/%15). Kaynak: GVK geçici 67, Cumhurbaşkanı kararları.
+//    Not: 4/9/2026 tarihli %10'luk karar yalnızca kurumlar vergisi mükelleflerini kapsar.
 //  - Mahsup, aynı yıl içinde vergiye tabi fonların zararının yine vergiye tabi
 //    fonların kazancından düşülmesi varsayımıyla hesaplanır.
 
@@ -12,14 +15,14 @@ export type VergiKategori = "hisse_yogun" | "diger" | "para_piyasasi"
 
 export const STOPAJ_ORANI: Record<VergiKategori, number> = {
   hisse_yogun: 0, // muaf
-  diger: 0.1, // %10
-  para_piyasasi: 0.1, // %10
+  diger: 0.175, // %17,5
+  para_piyasasi: 0.175, // %17,5
 }
 
 export const KATEGORI_LABEL: Record<VergiKategori, string> = {
   hisse_yogun: "Hisse Yoğun (muaf)",
-  diger: "Diğer Fon (%10)",
-  para_piyasasi: "Para Piyasası (%10)",
+  diger: "Diğer Fon (%17,5)",
+  para_piyasasi: "Para Piyasası (%17,5)",
 }
 
 /** Vergiye tabi mi (muaf değil mi)? */
@@ -107,7 +110,7 @@ export function mahsupHesapla(pozisyonlar: PozisyonVergi[]): MahsupSonuc {
   const mahsupYapilabilirZarar = zararlilar.reduce((s, p) => s - p.karZarar, 0)
   const mahsupTutari = Math.min(vergiyeTabiKazanc, mahsupYapilabilirZarar)
 
-  // Tüm vergiye tabi fonlar aynı orana (%10) tabi olduğundan kazançtan
+  // Tüm vergiye tabi fonlar aynı orana (%17,5) tabi olduğundan kazançtan
   // ödenecek stopaj ile mahsup sonrası kalan stopaj doğrudan oranla hesaplanır.
   const mahsupsuzStopaj = kazandiranlar.reduce((s, p) => s + p.satistaStopaj, 0)
   const kalanKazanc = Math.max(0, vergiyeTabiKazanc - mahsupYapilabilirZarar)

@@ -19,8 +19,8 @@ const KATEGORI_BILGI: Record<FonKategori, { label: string; stopaj: number; acikl
   },
   diger_yat: {
     label: "Diğer Yatırım Fonu",
-    stopaj: 10,
-    aciklama: "Hisse yoğun olmayan fonlarda kazanç üzerinden %10 stopaj uygulanır.",
+    stopaj: 17.5,
+    aciklama: "Hisse yoğun olmayan fonlarda kazanç üzerinden %17,5 stopaj uygulanır (09.07.2025 sonrası alınan paylar; öncesinde alınanlarda %10-15).",
     renk: "text-yellow-400",
   },
   emeklilik: {
@@ -31,8 +31,8 @@ const KATEGORI_BILGI: Record<FonKategori, { label: string; stopaj: number; acikl
   },
   para_piyasasi: {
     label: "Para Piyasası Fonu",
-    stopaj: 10,
-    aciklama: "Para piyasası ve kısa vadeli borçlanma araçları fonlarında %10 stopaj uygulanır.",
+    stopaj: 17.5,
+    aciklama: "Para piyasası ve kısa vadeli borçlanma araçları fonlarında %17,5 stopaj uygulanır (09.07.2025 sonrası alınan paylar).",
     renk: "text-blue-400",
   },
 }

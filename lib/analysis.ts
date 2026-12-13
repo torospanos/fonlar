@@ -1,6 +1,8 @@
 import { TefasVeri, FonAnaliz, FonTipi } from "./types"
 
-const RISKSIZ_GETIRI_YILLIK = 0.45 // ~%45 mevduat faizi (Türkiye 2024-2025)
+// Risksiz faiz ≈ ortalama TL mevduat faizi. Aralık 2026: politika faizi %36, bankacılık
+// sektörü ortalama mevduat faizi ~%38. Faiz değiştikçe güncellenmeli.
+const RISKSIZ_GETIRI_YILLIK = 0.38
 
 export function getiriHesapla(veriler: TefasVeri[], gunSayisi: number): number | null {
   if (veriler.length < 2) return null
