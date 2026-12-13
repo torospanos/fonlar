@@ -9,7 +9,7 @@
 // cookie/crumb ister (şu an erişilemiyor) — bu yüzden burada YOK. İleride SEC
 // EDGAR veya bilinen ETF gider sabitleriyle eklenebilir.
 
-import { TefasVeri } from "./types"
+import { TefasVeri, KiyasGetiri } from "./types"
 import { getiriHesapla, volatiliteHesapla, sharpeHesapla, maxDrawdownHesapla } from "./analysis"
 import { tazeVeyaUret } from "./cache"
 
@@ -122,6 +122,59 @@ async function eszamanliMap<T, R>(ogeler: T[], limit: number, fn: (o: T) => Prom
   return sonuc
 }
 
+// --- Getiri karşılaştırması (fon vs S&P 500/Nasdaq/Dow/Altın/Tahvil) ---------
+// TEFAS'ın fonKiyasGetir'ine (lib/tefas.ts) ABD karşılığı: cookie/crumb
+// gerektirmeyen aynı chart ucundan birkaç öncü ABD benchmark'ının aynı dönemdeki
+// getirisini çekip fonla birlikte döner. Benchmark serileri paylaşılan anahtarla
+// önbelleklenir — her fon detay isteği 5 yeni Yahoo çağrısı tetiklemez.
+const US_KIYAS_ETIKET: Record<string, string> = {
+  SPY: "S&P 500",
+  QQQ: "Nasdaq 100",
+  DIA: "Dow Jones 30",
+  GLD: "Altın",
+  TLT: "Uzun Vadeli Tahvil",
+}
+const US_KIYAS_SEMBOLLER = Object.keys(US_KIYAS_ETIKET)
+
+/**
+ * Bir ABD fonunun/ETF'inin, seçili dönemde S&P 500 / Nasdaq / Dow / Altın /
+ * Tahvil ile getiri kıyaslaması. `hedefSeri` çağıran tarafından zaten
+ * çekilmiş olduğu için burada tekrar istek atılmaz.
+ */
+export async function usKiyasGetir(
+  hedefKod: string,
+  hedefUnvan: string,
+  hedefSeri: TefasVeri[],
+  gun = 365
+): Promise<KiyasGetiri[]> {
+  const kod = hedefKod.toUpperCase()
+  const semboller = US_KIYAS_SEMBOLLER.filter((s) => s !== kod)
+
+  const sonuc = await tazeVeyaUret<Record<string, number | null>>(
+    `us-kiyas-benchmarks:${gun}`,
+    TTL_MS,
+    async () => {
+      const charts = await eszamanliMap(semboller, 6, chartCek)
+      const map: Record<string, number | null> = {}
+      charts.forEach((c, i) => {
+        if (c) map[semboller[i]] = getiriHesapla(c.seri, gun)
+      })
+      return map
+    }
+  )
+
+  const satirlar: KiyasGetiri[] = [
+    { kod, ad: hedefUnvan, getiri: getiriHesapla(hedefSeri, gun) ?? 0, fonMu: true },
+  ]
+  for (const s of semboller) {
+    const g = sonuc.veri[s]
+    if (g !== null && g !== undefined) {
+      satirlar.push({ kod: s, ad: US_KIYAS_ETIKET[s], getiri: g, fonMu: false })
+    }
+  }
+  return satirlar
+}
+
 /** Tüm küratörlü ABD fonlarının analizi (önbellekli). */
 export async function usFonlariGetir(): Promise<UsFonAnaliz[]> {
   const sonuc = await tazeVeyaUret<UsFonAnaliz[]>("us-fonlar", TTL_MS, async () => {
@@ -138,9 +191,11 @@ export async function usFonlariGetir(): Promise<UsFonAnaliz[]> {
  */
 export async function usFonGecmisGetir(
   sembol: string
-): Promise<{ veriler: TefasVeri[]; analiz: UsFonAnaliz } | null> {
+): Promise<{ veriler: TefasVeri[]; analiz: UsFonAnaliz; kiyas: KiyasGetiri[] } | null> {
   const kod = sembol.trim().toUpperCase()
   const c = await chartCek(kod)
   if (!c) return null
-  return { veriler: c.seri, analiz: analizEt(c) }
+  const analiz = analizEt(c)
+  const kiyas = await usKiyasGetir(kod, analiz.unvan, c.seri, 365).catch(() => [])
+  return { veriler: c.seri, analiz, kiyas }
 }

@@ -9,29 +9,34 @@ export async function POST(req: NextRequest) {
 
   const groq = getAIClient()
 
-  const { fonKod, fonUnvan, hedefFiyat, guncelFiyat, yon } = await req.json() as {
+  const { fonKod, fonUnvan, hedefFiyat, guncelFiyat, yon, piyasa = "TR" } = await req.json() as {
     fonKod: string
     fonUnvan: string
     hedefFiyat: number
     guncelFiyat: number
     yon: "yukari" | "asagi"
+    piyasa?: "TR" | "US"
   }
+
+  const abd = piyasa === "US"
+  const paraSembolu = abd ? "$" : "₺"
+  const fiyatHassasiyeti = abd ? 2 : 6
 
   const fark = ((guncelFiyat - hedefFiyat) / hedefFiyat * 100).toFixed(2)
   const yonMetin = yon === "yukari" ? "yükseldi" : "düştü"
 
-  const prompt = `Sen bir Türk finans analisti ve yatırım danışmanısın.
+  const prompt = `Sen ${abd ? "global piyasalara hâkim bir finans analisti" : "bir Türk finans analisti"} ve yatırım danışmanısın.
 
-Aşağıdaki yatırım fonu fiyat alarmı tetiklendi:
+Aşağıdaki ${abd ? "ABD borsasında işlem gören fonun (ETF/yatırım fonu)" : "yatırım fonunun"} fiyat alarmı tetiklendi:
 
 - Fon: ${fonKod} — ${fonUnvan}
 - Alarm Yönü: Fiyat ${yonMetin}
-- Hedef Fiyat: ₺${hedefFiyat}
-- Gerçekleşen Fiyat: ₺${guncelFiyat.toFixed(6)}
+- Hedef Fiyat: ${paraSembolu}${hedefFiyat}
+- Gerçekleşen Fiyat: ${paraSembolu}${guncelFiyat.toFixed(fiyatHassasiyeti)}
 - Değişim: %${fark}
 
 Bu fiyat hareketini değerlendir:
-1. Bu hareket neden gerçekleşmiş olabilir? (Türkiye piyasaları bağlamında olası sebepler)
+1. Bu hareket neden gerçekleşmiş olabilir? (${abd ? "ABD piyasaları bağlamında" : "Türkiye piyasaları bağlamında"} olası sebepler)
 2. Yatırımcı şimdi ne yapmalı? (Al / Sat / Bekle)
 3. Dikkat edilmesi gereken bir sonraki seviye nedir?
 

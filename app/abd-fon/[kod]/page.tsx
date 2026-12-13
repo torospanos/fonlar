@@ -6,9 +6,9 @@ import Link from "next/link"
 import {
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, AreaChart, Area,
 } from "recharts"
-import { ArrowLeft, ExternalLink, Globe, Sparkles, RefreshCw } from "lucide-react"
-import { TefasVeri } from "@/lib/types"
-import { YatirimciProfili } from "@/lib/recommendation"
+import { ArrowLeft, ExternalLink, Globe, Sparkles, RefreshCw, Bell, Eye, Check, Award } from "lucide-react"
+import { TefasVeri, Alarm, IzlemeFon, KiyasGetiri } from "@/lib/types"
+import { fonTavsiyelendir, DERECE_LABEL, DERECE_RENK, YatirimciProfili } from "@/lib/recommendation"
 import { abdFonuFonAnaliz } from "@/lib/us-map"
 
 interface UsFonAnaliz {
@@ -27,8 +27,20 @@ interface UsFonAnaliz {
   maxDrawdown: number | null
 }
 
+interface PersistansSonuc {
+  donemGetirileri: number[]
+  donemSayisi: number
+  kazandiranDonemOrani: number
+  otokorelasyon: number | null
+  degiskenlikKatsayisi: number | null
+  tutarlilikSkoru: number
+}
+
 type Periyot = "1H" | "1A" | "3A" | "6A" | "1Y"
 const PERIYOT_GUN: Record<Periyot, number> = { "1H": 7, "1A": 30, "3A": 90, "6A": 180, "1Y": 365 }
+
+// İzleme listesi ile aynı depo (bkz. app/izleme-listesi/page.tsx).
+const IZLEME_ANAHTAR = "izleme_listesi_v1"
 
 const usd = (v: number) => `$${v.toFixed(2)}`
 function getiriRenk(v: number | null) {
@@ -46,6 +58,7 @@ export default function AbdFonDetay() {
 
   const [veriler, setVeriler] = useState<TefasVeri[]>([])
   const [analiz, setAnaliz] = useState<UsFonAnaliz | null>(null)
+  const [kiyas, setKiyas] = useState<KiyasGetiri[]>([])
   const [yukleniyor, setYukleniyor] = useState(true)
   const [hata, setHata] = useState<string | null>(null)
   const [periyot, setPeriyot] = useState<Periyot>("1Y")
@@ -53,6 +66,14 @@ export default function AbdFonDetay() {
   const [aiAnaliz, setAiAnaliz] = useState<string | null>(null)
   const [aiYukleniyor, setAiYukleniyor] = useState(false)
   const [aiHata, setAiHata] = useState<string | null>(null)
+  const [izlemede, setIzlemede] = useState(false)
+  const [alarmModal, setAlarmModal] = useState(false)
+  const [alarmFiyat, setAlarmFiyat] = useState("")
+  const [alarmYon, setAlarmYon] = useState<"yukari" | "asagi">("yukari")
+  const [persistans, setPersistans] = useState<PersistansSonuc | null>(null)
+  const [persistansYorum, setPersistansYorum] = useState<string | null>(null)
+  const [persistansYukleniyor, setPersistansYukleniyor] = useState(false)
+  const [persistansHata, setPersistansHata] = useState<string | null>(null)
 
   useEffect(() => {
     const veriCek = async () => {
@@ -68,6 +89,7 @@ export default function AbdFonDetay() {
         const json = await res.json()
         setVeriler(json.veriler || [])
         setAnaliz(json.analiz)
+        setKiyas(json.kiyas || [])
       } catch (e) {
         setHata(e instanceof Error ? e.message : "Veri alınamadı")
       } finally {
@@ -76,6 +98,71 @@ export default function AbdFonDetay() {
     }
     veriCek()
   }, [kod])
+
+  // Bu fon izleme listesinde mi?
+  useEffect(() => {
+    const liste: IzlemeFon[] = JSON.parse(localStorage.getItem(IZLEME_ANAHTAR) || "[]")
+    setIzlemede(liste.some((f) => f.kod === kod && f.piyasa === "US"))
+  }, [kod])
+
+  const izlemeToggle = () => {
+    const liste: IzlemeFon[] = JSON.parse(localStorage.getItem(IZLEME_ANAHTAR) || "[]")
+    if (liste.some((f) => f.kod === kod && f.piyasa === "US")) {
+      localStorage.setItem(IZLEME_ANAHTAR, JSON.stringify(liste.filter((f) => !(f.kod === kod && f.piyasa === "US"))))
+      setIzlemede(false)
+    } else {
+      const yeni: IzlemeFon = {
+        kod,
+        fontip: "YAT",
+        not: "",
+        eklemeTarihi: new Date().toISOString(),
+        piyasa: "US",
+      }
+      localStorage.setItem(IZLEME_ANAHTAR, JSON.stringify([...liste, yeni]))
+      setIzlemede(true)
+    }
+  }
+
+  const alarmKaydet = () => {
+    if (!alarmFiyat || !analiz) return
+    const alarmlar: Alarm[] = JSON.parse(localStorage.getItem("alarmlar") || "[]")
+    const yeni: Alarm = {
+      id: Date.now().toString(),
+      fonKod: kod,
+      fonUnvan: analiz.unvan,
+      hedefFiyat: parseFloat(alarmFiyat),
+      yon: alarmYon,
+      aktif: true,
+      olusturmaTarihi: new Date().toISOString(),
+      piyasa: "US",
+    }
+    localStorage.setItem("alarmlar", JSON.stringify([...alarmlar, yeni]))
+    setAlarmModal(false)
+    setAlarmFiyat("")
+  }
+
+  const persistansIste = async () => {
+    if (!analiz) return
+    setPersistansYukleniyor(true)
+    setPersistansHata(null)
+    setPersistans(null)
+    setPersistansYorum(null)
+    try {
+      const res = await fetch("/api/ai/persistans", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kod, unvan: analiz.unvan, piyasa: "US" }),
+      })
+      const json = await res.json()
+      if (json.error) throw new Error(json.error)
+      setPersistans(json.sonuc)
+      setPersistansYorum(json.yorum)
+    } catch (e: unknown) {
+      setPersistansHata(e instanceof Error ? e.message : "Tutarlılık analizi alınamadı")
+    } finally {
+      setPersistansYukleniyor(false)
+    }
+  }
 
   const aiAnalizIste = async () => {
     if (!analiz) return
@@ -115,6 +202,12 @@ export default function AbdFonDetay() {
   const ilkFiyat = grafikVeri[0]?.fiyat
   const sonFiyat = grafikVeri[grafikVeri.length - 1]?.fiyat
   const getiri = ilkFiyat && sonFiyat ? ((sonFiyat - ilkFiyat) / ilkFiyat) * 100 : null
+
+  const kiyasSirali = [...kiyas].sort((a, b) => b.getiri - a.getiri)
+  const kiyasMaxAbs = kiyas.reduce((m, k) => Math.max(m, Math.abs(k.getiri)), 0)
+
+  const fonAnalizRec = analiz ? abdFonuFonAnaliz(analiz as unknown as Record<string, unknown>) : null
+  const tavsiye = fonAnalizRec ? fonTavsiyelendir(fonAnalizRec, secilenProfil, "US") : null
 
   const MetrikKart = ({ label, deger, renk, alt }: { label: string; deger: string; renk?: string; alt?: string }) => (
     <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
@@ -166,14 +259,34 @@ export default function AbdFonDetay() {
             </h1>
             <p className="text-gray-400 text-sm">{analiz.unvan}</p>
           </div>
-          <a
-            href={`https://finance.yahoo.com/quote/${kod}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ml-auto flex items-center gap-2 bg-gray-800 hover:bg-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-          >
-            Yahoo&apos;da aç <ExternalLink size={14} />
-          </a>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              onClick={izlemeToggle}
+              title={izlemede ? "İzleme listesinden çıkar" : "İzleme listesine ekle"}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors border ${
+                izlemede
+                  ? "bg-sky-700 hover:bg-sky-600 border-sky-600 text-white"
+                  : "bg-sky-900/40 hover:bg-sky-800/50 border-sky-700 text-sky-300"
+              }`}
+            >
+              {izlemede ? <Check size={14} /> : <Eye size={14} />}
+              {izlemede ? "İzlemede" : "İzlemeye Al"}
+            </button>
+            <button
+              onClick={() => setAlarmModal(true)}
+              className="flex items-center gap-2 bg-yellow-600 hover:bg-yellow-500 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+            >
+              <Bell size={14} /> Alarm Kur
+            </button>
+            <a
+              href={`https://finance.yahoo.com/quote/${kod}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+            >
+              Yahoo&apos;da aç <ExternalLink size={14} />
+            </a>
+          </div>
         </div>
 
         {/* Metrik kartları */}
@@ -282,6 +395,40 @@ export default function AbdFonDetay() {
           </div>
         </div>
 
+        {/* Getiri Karşılaştırması */}
+        {kiyasSirali.length > 0 && (
+          <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 mb-6">
+            <h2 className="font-semibold text-white mb-1">Getiri Karşılaştırması</h2>
+            <p className="text-gray-500 text-xs mb-4">
+              Son 1 yıl — fon, kıyas ölçütleri (S&P 500, Nasdaq 100, Dow Jones, Altın, Uzun Vadeli Tahvil)
+            </p>
+            <div className="space-y-2">
+              {kiyasSirali.map((k) => {
+                const genislik = kiyasMaxAbs ? Math.max(2, (Math.abs(k.getiri) / kiyasMaxAbs) * 100) : 0
+                return (
+                  <div key={k.kod} className={`flex items-center gap-3 ${k.fonMu ? "font-semibold" : ""}`}>
+                    <span
+                      className={`w-28 sm:w-44 truncate text-sm ${k.fonMu ? "text-sky-300" : "text-gray-300"}`}
+                      title={k.ad}
+                    >
+                      {k.fonMu ? `★ ${k.ad}` : k.ad}
+                    </span>
+                    <div className="flex-1 bg-gray-800 rounded h-5 overflow-hidden">
+                      <div
+                        className={`h-full rounded ${k.fonMu ? "bg-sky-500" : k.getiri >= 0 ? "bg-green-600/70" : "bg-red-600/70"}`}
+                        style={{ width: `${genislik}%` }}
+                      />
+                    </div>
+                    <span className={`w-20 text-right text-sm font-mono ${getiriRenk(k.getiri)}`}>
+                      {k.getiri >= 0 ? "+" : ""}{k.getiri.toFixed(2)}%
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
         {/* AI Analiz */}
         <div className="bg-gray-900 border border-gray-800 rounded-xl p-4">
           <h2 className="font-semibold text-white mb-4 flex items-center gap-2">
@@ -299,6 +446,47 @@ export default function AbdFonDetay() {
               </button>
             ))}
           </div>
+
+          {/* Algoritmik sonuç */}
+          {tavsiye && (
+            <div className="mb-4 space-y-2">
+              <div className="flex items-center justify-between bg-gray-800 rounded-lg px-4 py-3">
+                <span className="text-gray-400 text-sm">Algoritmik Puan</span>
+                <span className={`text-xl font-bold ${tavsiye.puan >= 65 ? "text-green-400" : tavsiye.puan >= 45 ? "text-yellow-400" : "text-red-400"}`}>
+                  {tavsiye.puan.toFixed(0)} / 100
+                </span>
+              </div>
+              <div className="flex items-center justify-between bg-gray-800 rounded-lg px-4 py-3">
+                <span className="text-gray-400 text-sm">Profil Uyumu</span>
+                <span className={`font-bold ${tavsiye.profilUyumu >= 70 ? "text-green-400" : tavsiye.profilUyumu >= 40 ? "text-yellow-400" : "text-red-400"}`}>
+                  %{tavsiye.profilUyumu}
+                </span>
+              </div>
+              <div className="flex items-center justify-between bg-gray-800 rounded-lg px-4 py-3">
+                <span className="text-gray-400 text-sm">Derece</span>
+                <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${DERECE_RENK[tavsiye.derece]}`}>
+                  {DERECE_LABEL[tavsiye.derece]}
+                </span>
+              </div>
+
+              {tavsiye.gerekceler.length > 0 && (
+                <div className="bg-green-900/20 border border-green-900 rounded-lg p-3">
+                  <p className="text-green-400 text-xs font-semibold mb-2">GÜÇLÜ YÖNLER</p>
+                  {tavsiye.gerekceler.map((g, i) => (
+                    <p key={i} className="text-gray-300 text-sm">✓ {g}</p>
+                  ))}
+                </div>
+              )}
+              {tavsiye.uyarilar.length > 0 && (
+                <div className="bg-yellow-900/20 border border-yellow-900 rounded-lg p-3">
+                  <p className="text-yellow-400 text-xs font-semibold mb-2">RİSKLER</p>
+                  {tavsiye.uyarilar.map((u, i) => (
+                    <p key={i} className="text-gray-300 text-sm">⚠ {u}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {!aiAnaliz && !aiYukleniyor && (
             <button
@@ -324,11 +512,125 @@ export default function AbdFonDetay() {
           )}
         </div>
 
+        {/* Performans Tutarlılığı (Persistence) */}
+        <div className="bg-gray-900 border border-gray-800 rounded-xl p-4 mt-4">
+          <h2 className="font-semibold text-white mb-1 flex items-center gap-2">
+            <Award size={16} className="text-amber-400" /> Performans Tutarlılığı
+          </h2>
+          <p className="text-gray-500 text-xs mb-4">
+            Fonun ~90 günlük dönemlere bölünmüş getiri geçmişinden türetilen tutarlılık skoru — tek dönemlik şansı, uzun vadeli istikrardan ayırmayı amaçlar.
+          </p>
+
+          {!persistans && !persistansYukleniyor && (
+            <button
+              onClick={persistansIste}
+              className="w-full flex items-center justify-center gap-2 bg-amber-900/40 hover:bg-amber-800/50 border border-amber-700 text-amber-300 rounded-lg py-2.5 text-sm font-medium transition-colors"
+            >
+              <Award size={14} /> Tutarlılık Skorunu Hesapla
+            </button>
+          )}
+
+          {persistansYukleniyor && (
+            <div className="flex items-center gap-2 justify-center text-amber-300 text-sm py-3">
+              <RefreshCw size={14} className="animate-spin" /> Geçmiş dönemler analiz ediliyor...
+            </div>
+          )}
+
+          {persistansHata && (
+            <p className="text-red-400 text-xs mt-2">{persistansHata}</p>
+          )}
+
+          {persistans && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-gray-800 rounded-lg px-3 py-3 text-center">
+                  <p className="text-gray-500 text-xs mb-1">Tutarlılık Skoru</p>
+                  <p className={`text-xl font-bold ${persistans.tutarlilikSkoru >= 65 ? "text-green-400" : persistans.tutarlilikSkoru >= 40 ? "text-yellow-400" : "text-red-400"}`}>
+                    {persistans.tutarlilikSkoru.toFixed(0)} / 100
+                  </p>
+                </div>
+                <div className="bg-gray-800 rounded-lg px-3 py-3 text-center">
+                  <p className="text-gray-500 text-xs mb-1">Kazandıran Dönem</p>
+                  <p className="text-xl font-bold text-white">%{persistans.kazandiranDonemOrani.toFixed(0)}</p>
+                </div>
+                <div className="bg-gray-800 rounded-lg px-3 py-3 text-center">
+                  <p className="text-gray-500 text-xs mb-1">Otokorelasyon</p>
+                  <p className="text-xl font-bold text-white">
+                    {persistans.otokorelasyon !== null ? persistans.otokorelasyon.toFixed(2) : "-"}
+                  </p>
+                </div>
+                <div className="bg-gray-800 rounded-lg px-3 py-3 text-center">
+                  <p className="text-gray-500 text-xs mb-1">Dönem Sayısı</p>
+                  <p className="text-xl font-bold text-white">{persistans.donemSayisi}</p>
+                </div>
+              </div>
+
+              <div className="flex items-end gap-1 h-16">
+                {persistans.donemGetirileri.map((g, i) => {
+                  const maxAbs = Math.max(...persistans.donemGetirileri.map((v) => Math.abs(v)), 1)
+                  const yukseklik = Math.max(4, (Math.abs(g) / maxAbs) * 100)
+                  return (
+                    <div key={i} className="flex-1 flex flex-col justify-end h-full" title={`Çeyrek ${i + 1}: ${g >= 0 ? "+" : ""}${g.toFixed(2)}%`}>
+                      <div
+                        className={`rounded-sm ${g >= 0 ? "bg-green-600/70" : "bg-red-600/70"}`}
+                        style={{ height: `${yukseklik}%` }}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+
+              {persistansYorum && (
+                <div className="bg-amber-900/20 border border-amber-800 rounded-xl p-4">
+                  <div className="flex items-center gap-1.5 mb-3 text-amber-300 text-xs font-semibold">
+                    <Sparkles size={12} /> AI YORUMU
+                  </div>
+                  <div className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{persistansYorum}</div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         <p className="text-gray-700 text-xs mt-6 text-center">
           Veriler Yahoo Finance&apos;ten alınır, USD cinsindendir. Sharpe oranı ABD risksiz faizine (~%4) göre hesaplanır.
           Bilgilendirme amaçlıdır; yatırım tavsiyesi değildir.
         </p>
       </div>
+
+      {/* Alarm Modal */}
+      {alarmModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+          <div className="bg-gray-900 border border-gray-700 rounded-xl p-6 w-full max-w-sm">
+            <h3 className="font-bold text-white text-lg mb-4">Fiyat Alarmı — {kod}</h3>
+            <div className="mb-4">
+              <label className="text-gray-400 text-sm block mb-2">Hedef Fiyat ($)</label>
+              <input
+                type="number"
+                value={alarmFiyat}
+                onChange={(e) => setAlarmFiyat(e.target.value)}
+                placeholder={analiz.sonFiyat.toFixed(2)}
+                className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div className="mb-6">
+              <label className="text-gray-400 text-sm block mb-2">Yön</label>
+              <div className="flex gap-2">
+                <button onClick={() => setAlarmYon("yukari")} className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${alarmYon === "yukari" ? "bg-green-600 text-white" : "bg-gray-800 text-gray-400"}`}>
+                  ↑ Yukarı geçince
+                </button>
+                <button onClick={() => setAlarmYon("asagi")} className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${alarmYon === "asagi" ? "bg-red-600 text-white" : "bg-gray-800 text-gray-400"}`}>
+                  ↓ Aşağı geçince
+                </button>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setAlarmModal(false)} className="flex-1 bg-gray-800 hover:bg-gray-700 text-gray-300 py-2 rounded-lg text-sm transition-colors">İptal</button>
+              <button onClick={alarmKaydet} className="flex-1 bg-sky-600 hover:bg-sky-500 text-white py-2 rounded-lg text-sm font-medium transition-colors">Kaydet</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

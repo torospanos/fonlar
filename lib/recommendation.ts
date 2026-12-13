@@ -1,4 +1,4 @@
-import { FonAnaliz } from "./types"
+import { FonAnaliz, Piyasa } from "./types"
 
 export type YatirimciProfili = "muhafazakar" | "dengeli" | "agresif"
 
@@ -45,8 +45,34 @@ export const PROFIL_KRITERLERI: Record<YatirimciProfili, ProfilKriterleri> = {
   },
 }
 
-export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili): Tavsiye {
-  const kriterler = PROFIL_KRITERLERI[profil]
+// ABD piyasası için ayrı eşikler: risksiz faiz (~%4) ve tipik getiri aralıkları
+// Türkiye'den (yüksek enflasyon/faiz) çok farklı olduğundan TR eşikleri ABD
+// fonlarını (ör. SPY, AGG) haksız yere düşük puanlar. Sharpe/volatilite/drawdown
+// eşikleri piyasadan bağımsız (birimsiz/ölçekten göreceli) olduğu için TR ile aynı.
+export const PROFIL_KRITERLERI_US: Record<YatirimciProfili, ProfilKriterleri> = {
+  muhafazakar: {
+    maxVolatilite: 10,
+    minSharpe: 0,
+    minGetiri1Y: 2,
+    agirliklar: { getiri: 0.2, sharpe: 0.3, volatilite: 0.35, buyukluk: 0.1, drawdown: 0.05 },
+  },
+  dengeli: {
+    maxVolatilite: 20,
+    minSharpe: -0.3,
+    minGetiri1Y: 6,
+    agirliklar: { getiri: 0.35, sharpe: 0.3, volatilite: 0.2, buyukluk: 0.1, drawdown: 0.05 },
+  },
+  agresif: {
+    maxVolatilite: 100,
+    minSharpe: -1,
+    minGetiri1Y: -15,
+    agirliklar: { getiri: 0.5, sharpe: 0.25, volatilite: 0.1, buyukluk: 0.1, drawdown: 0.05 },
+  },
+}
+
+export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili, piyasa: Piyasa = "TR"): Tavsiye {
+  const abd = piyasa === "US"
+  const kriterler = (abd ? PROFIL_KRITERLERI_US : PROFIL_KRITERLERI)[profil]
   const ag = kriterler.agirliklar
   const gerekceler: string[] = []
   const uyarilar: string[] = []
@@ -55,10 +81,11 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili): Tavs
   // Getiri skoru: profil ağırlığı ne kadar yüksekse getiri o kadar önemli
   let getiriSkor = 0
   if (fon.getiri1Y !== null) {
-    // Türkiye'de %45 risksiz faiz var, buna göre normalize et
-    getiriSkor = Math.min(100, Math.max(0, (fon.getiri1Y / 150) * 100))
+    // TR: %45 risksiz faize göre normalize; ABD: çok daha düşük risksiz faiz (~%4)
+    // ve tipik getiri aralığı olduğundan ayrı bölen kullanılır.
+    getiriSkor = Math.min(100, Math.max(0, (fon.getiri1Y / (abd ? 40 : 150)) * 100))
   } else if (fon.getiri3A !== null) {
-    getiriSkor = Math.min(100, Math.max(0, (fon.getiri3A / 40) * 100))
+    getiriSkor = Math.min(100, Math.max(0, (fon.getiri3A / (abd ? 15 : 40)) * 100))
   }
 
   // Sharpe skoru: risk/getiri dengesi
@@ -74,13 +101,13 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili): Tavs
     volatiliteSkor = Math.min(100, Math.max(0, 100 - fon.volatilite))
   }
 
-  // Büyüklük/likidite skoru
+  // Büyüklük/likidite skoru — ABD fonlarında bu veri yok (0), bilinmiyor kabul edip nötr puanla
   let buyuklukSkor = 50
   if (fon.portfoyBuyukluk > 5_000_000_000) buyuklukSkor = 100
   else if (fon.portfoyBuyukluk > 1_000_000_000) buyuklukSkor = 80
   else if (fon.portfoyBuyukluk > 100_000_000) buyuklukSkor = 60
   else if (fon.portfoyBuyukluk > 10_000_000) buyuklukSkor = 40
-  else buyuklukSkor = 20
+  else if (fon.portfoyBuyukluk > 0) buyuklukSkor = 20
 
   // Drawdown skoru
   let drawdownSkor = 50
@@ -101,13 +128,16 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili): Tavs
 
   // ─── Gerekçe ve uyarılar ─────────────────────────────────────────
   if (fon.getiri1Y !== null) {
-    if (fon.getiri1Y > 80) gerekceler.push(`1 yıllık getiri güçlü: %${fon.getiri1Y.toFixed(1)}`)
-    else if (fon.getiri1Y > 30) gerekceler.push(`1 yıllık getiri iyi: %${fon.getiri1Y.toFixed(1)}`)
+    const guclu = abd ? 25 : 80
+    const iyi = abd ? 10 : 30
+    if (fon.getiri1Y > guclu) gerekceler.push(`1 yıllık getiri güçlü: %${fon.getiri1Y.toFixed(1)}`)
+    else if (fon.getiri1Y > iyi) gerekceler.push(`1 yıllık getiri iyi: %${fon.getiri1Y.toFixed(1)}`)
     else if (fon.getiri1Y < 0) uyarilar.push(`1 yıllık getiri negatif: %${fon.getiri1Y.toFixed(1)}`)
   }
 
   if (fon.getiri3A !== null) {
-    if (fon.getiri3A > 15) gerekceler.push(`3 aylık momentum güçlü: %${fon.getiri3A.toFixed(1)}`)
+    const guclu = abd ? 8 : 15
+    if (fon.getiri3A > guclu) gerekceler.push(`3 aylık momentum güçlü: %${fon.getiri3A.toFixed(1)}`)
     else if (fon.getiri3A < -5) uyarilar.push(`3 aylık momentum zayıf: %${fon.getiri3A.toFixed(1)}`)
   }
 
@@ -135,7 +165,7 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili): Tavs
 
   if (fon.portfoyBuyukluk > 1_000_000_000) {
     gerekceler.push(`Büyük ve likit fon (${(fon.portfoyBuyukluk / 1e9).toFixed(1)}B ₺)`)
-  } else if (fon.portfoyBuyukluk < 10_000_000) {
+  } else if (fon.portfoyBuyukluk > 0 && fon.portfoyBuyukluk < 10_000_000) {
     uyarilar.push(`Küçük portföy büyüklüğü — likidite riski olabilir`)
   }
 
@@ -143,7 +173,7 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili): Tavs
     gerekceler.push(`Kısa vadeli momentum pozitif`)
   }
 
-  const profilUyumu = hesaplaProfilUyumu(fon, profil)
+  const profilUyumu = hesaplaProfilUyumu(fon, profil, piyasa)
 
   // ─── Derece ───────────────────────────────────────────────────────
   let derece: Tavsiye["derece"]
@@ -156,8 +186,8 @@ export function fonTavsiyelendir(fon: FonAnaliz, profil: YatirimciProfili): Tavs
   return { fon, puan: puanSonuc, derece, gerekceler, uyarilar, profilUyumu }
 }
 
-function hesaplaProfilUyumu(fon: FonAnaliz, profil: YatirimciProfili): number {
-  const k = PROFIL_KRITERLERI[profil]
+function hesaplaProfilUyumu(fon: FonAnaliz, profil: YatirimciProfili, piyasa: Piyasa = "TR"): number {
+  const k = (piyasa === "US" ? PROFIL_KRITERLERI_US : PROFIL_KRITERLERI)[profil]
   let skor = 100
 
   if (fon.volatilite !== null && fon.volatilite > k.maxVolatilite) {
