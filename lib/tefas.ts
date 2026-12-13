@@ -29,6 +29,13 @@ interface FonApiYanit<T> {
   resultList: T[] | null
 }
 
+/** Hata mesajını alt nedeniyle birlikte verir (undici "fetch failed" → ECONNRESET vb.). */
+function hataAciklama(e: unknown): string {
+  if (!(e instanceof Error)) return String(e)
+  const c = (e as Error & { cause?: { code?: string; message?: string } }).cause
+  return c ? `${e.message} (${c.code ?? ""} ${c.message ?? ""})`.trim() : e.message
+}
+
 /** /api/funds/<method> ucuna JSON POST atar, resultList döndürür. */
 async function fonApi<T>(
   method: string,
@@ -144,8 +151,7 @@ export async function fonGecmisGetir(
 
     if (seriDurum.status === "rejected") {
       // Sessizce boş seri dönmek yerine nedeni logla (ör. TEFAS rate limit / WAF engeli).
-      const r = seriDurum.reason
-      console.error(`[tefas] fiyatSerisi ${k}:`, r instanceof Error ? r.message : r)
+      console.error(`[tefas] fiyatSerisi ${k}:`, hataAciklama(seriDurum.reason))
     }
     const seri = seriDurum.status === "fulfilled" ? seriDurum.value : []
     if (seri.length && bilgiDurum.status === "fulfilled" && bilgiDurum.value[0]) {
@@ -289,7 +295,7 @@ async function tumFonlariHesapla(fontip: FonTipi): Promise<FonAnaliz[]> {
       return analiz
     } catch (e) {
       hataSayisi++
-      if (hataSayisi <= 5) console.error(`[tefas] analiz ${f.fonKodu}:`, e instanceof Error ? e.message : e)
+      if (hataSayisi <= 5) console.error(`[tefas] analiz ${f.fonKodu}:`, hataAciklama(e))
       return null // tek fon patlarsa listeyi düşürme
     }
   })
