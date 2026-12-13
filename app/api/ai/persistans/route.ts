@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { aiTamamla } from "@/lib/ai"
 import { fonGecmisGetir } from "@/lib/tefas"
+import { usFonGecmisGetir } from "@/lib/yahoo"
 import { performansPersistansHesapla } from "@/lib/analysis"
-import { FonTipi } from "@/lib/types"
+import { FonTipi, Piyasa } from "@/lib/types"
 export const dynamic = "force-dynamic"
 // AI üretimi uzun sürebilir; Vercel'in 10 sn'lik varsayılan limitini aşar.
 export const maxDuration = 60
@@ -12,10 +13,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "API key ayarlanmamış" }, { status: 400 })
   }
 
-  const { kod, unvan, fontip = "YAT" } = await req.json() as {
+  const { kod, unvan, fontip = "YAT", piyasa = "TR" } = await req.json() as {
     kod: string
     unvan?: string
     fontip?: FonTipi
+    piyasa?: Piyasa
   }
 
   if (!kod) {
@@ -23,8 +25,18 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    // 3 yıllık (periyoda yuvarlanır: 36 ay) geçmiş — çeyreklik dönem analizi için.
-    const veriler = await fonGecmisGetir(kod.toUpperCase(), 1095, fontip)
+    let veriler
+    if (piyasa === "US") {
+      // Yahoo 2 yıllık günlük seri döner — çeyreklik dönem analizi için yeterli.
+      const sonucUs = await usFonGecmisGetir(kod.toUpperCase())
+      if (!sonucUs) {
+        return NextResponse.json({ error: "ABD fonu bulunamadı" }, { status: 404 })
+      }
+      veriler = sonucUs.veriler
+    } else {
+      // 3 yıllık (periyoda yuvarlanır: 36 ay) geçmiş — çeyreklik dönem analizi için.
+      veriler = await fonGecmisGetir(kod.toUpperCase(), 1095, fontip)
+    }
     const sonuc = performansPersistansHesapla(veriler)
 
     if (!sonuc) {

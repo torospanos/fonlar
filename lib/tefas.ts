@@ -1,4 +1,4 @@
-import { TefasVeri, FonAnaliz, FonTipi } from "./types"
+import { TefasVeri, FonAnaliz, FonTipi, KiyasGetiri } from "./types"
 import { fonAnalizEt } from "./analysis"
 import { dayanikliVeri, tazeVeyaUret, saltOnbellek } from "./cache"
 
@@ -189,13 +189,6 @@ interface ProfilKaydi {
   fonUnvan: string
   fonTuru: string
   fonTurGetiri: number // oran (0.44 = %44)
-}
-
-export interface KiyasGetiri {
-  kod: string
-  ad: string
-  getiri: number // yüzde (%)
-  fonMu: boolean // bu satır fonun kendisi mi (kıyas ölçütü değil)
 }
 
 const KIYAS_ETIKET: Record<string, string> = {

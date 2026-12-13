@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react"
 import Link from "next/link"
 import { ArrowLeft, Bell, BellOff, Trash2, CheckCircle, Sparkles, RefreshCw, ChevronDown, ChevronUp } from "lucide-react"
 import { Alarm } from "@/lib/types"
+import AiMetni from "@/components/AiMetni"
 
 function AlarmAiYorum({ alarm, guncelFiyat }: { alarm: Alarm; guncelFiyat: number }) {
   const [analiz, setAnaliz] = useState<string | null>(null)
@@ -22,6 +23,7 @@ function AlarmAiYorum({ alarm, guncelFiyat }: { alarm: Alarm; guncelFiyat: numbe
           hedefFiyat: alarm.hedefFiyat,
           guncelFiyat,
           yon: alarm.yon,
+          piyasa: alarm.piyasa || "TR",
         }),
       })
       const json = await res.json()
@@ -58,8 +60,8 @@ function AlarmAiYorum({ alarm, guncelFiyat }: { alarm: Alarm; guncelFiyat: numbe
             {acik ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
           </button>
           {acik && (
-            <div className="bg-purple-900/20 border border-purple-800 rounded-lg p-2.5 text-xs text-gray-300 leading-relaxed whitespace-pre-wrap">
-              {analiz}
+            <div className="bg-purple-900/20 border border-purple-800 rounded-lg p-2.5">
+              <AiMetni metin={analiz} kucuk />
             </div>
           )}
         </div>
@@ -82,18 +84,29 @@ export default function Alarmlar() {
     const aktifAlarmlar = alarmlar.filter((a) => a.aktif)
     if (!aktifAlarmlar.length) return
 
-    const kodlar = [...new Set(aktifAlarmlar.map((a) => a.fonKod))]
+    // Aynı kod TR ve US tarafında teorik olarak çakışabileceğinden piyasa+kod ile anahtarla.
+    const takipler = new Map<string, { kod: string; piyasa: "TR" | "US" }>()
+    for (const a of aktifAlarmlar) {
+      const piyasa = a.piyasa === "US" ? "US" : "TR"
+      takipler.set(`${piyasa}:${a.fonKod}`, { kod: a.fonKod, piyasa })
+    }
     const yeniFiyatlar: Record<string, number> = {}
     const yeniKontrol: Record<string, boolean> = {}
 
     await Promise.all(
-      kodlar.map(async (kod) => {
+      [...takipler.entries()].map(async ([anahtar, { kod, piyasa }]) => {
         try {
-          const res = await fetch(`/api/tefas/fon/${kod}?gun=7`)
-          const json = await res.json()
-          if (json.veriler?.length) {
-            const sirali = [...json.veriler].sort((a: any, b: any) => Number(b.TARIH) - Number(a.TARIH))
-            yeniFiyatlar[kod] = sirali[0].FIYAT
+          if (piyasa === "US") {
+            const res = await fetch(`/api/us/fon/${kod}`)
+            const json = await res.json()
+            if (json.analiz?.sonFiyat) yeniFiyatlar[anahtar] = json.analiz.sonFiyat
+          } else {
+            const res = await fetch(`/api/tefas/fon/${kod}?gun=7`)
+            const json = await res.json()
+            if (json.veriler?.length) {
+              const sirali = [...json.veriler].sort((a: any, b: any) => Number(b.TARIH) - Number(a.TARIH))
+              yeniFiyatlar[anahtar] = sirali[0].FIYAT
+            }
           }
         } catch {}
       })
@@ -102,7 +115,7 @@ export default function Alarmlar() {
     // Alarm kontrolü
     const guncelAlarmlar = alarmlar.map((alarm) => {
       if (!alarm.aktif) return alarm
-      const fiyat = yeniFiyatlar[alarm.fonKod]
+      const fiyat = yeniFiyatlar[`${alarm.piyasa === "US" ? "US" : "TR"}:${alarm.fonKod}`]
       if (!fiyat) return alarm
 
       const tetiklendi =
@@ -188,7 +201,9 @@ export default function Alarmlar() {
         ) : (
           <div className="space-y-3">
             {alarmlar.map((alarm) => {
-              const guncelFiyat = guncelFiyatlar[alarm.fonKod]
+              const abd = alarm.piyasa === "US"
+              const paraSembolu = abd ? "$" : "₺"
+              const guncelFiyat = guncelFiyatlar[`${abd ? "US" : "TR"}:${alarm.fonKod}`]
               const tetiklendi = kontrol[alarm.id]
               const farkYuzde = guncelFiyat
                 ? ((guncelFiyat - alarm.hedefFiyat) / alarm.hedefFiyat) * 100
@@ -212,16 +227,17 @@ export default function Alarmlar() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-0.5">
                       <span className="font-mono font-bold text-blue-400">{alarm.fonKod}</span>
+                      {abd && <span className="text-[10px] bg-sky-900/50 text-sky-300 px-1.5 py-0.5 rounded">ABD</span>}
                       {tetiklendi && <span className="text-green-400 text-xs flex items-center gap-1"><CheckCircle size={12} /> Tetiklendi!</span>}
                     </div>
                     <p className="text-gray-400 text-xs">{alarm.fonUnvan?.substring(0, 50)}</p>
                     <div className="flex gap-4 mt-1.5 text-sm">
                       <span className="text-gray-400">
-                        {alarm.yon === "yukari" ? "↑ Yukarı:" : "↓ Aşağı:"} <span className="text-white font-mono">₺{alarm.hedefFiyat}</span>
+                        {alarm.yon === "yukari" ? "↑ Yukarı:" : "↓ Aşağı:"} <span className="text-white font-mono">{paraSembolu}{alarm.hedefFiyat}</span>
                       </span>
                       {guncelFiyat && (
                         <span className="text-gray-400">
-                          Şu an: <span className="text-white font-mono">₺{guncelFiyat.toFixed(6)}</span>
+                          Şu an: <span className="text-white font-mono">{paraSembolu}{guncelFiyat.toFixed(abd ? 2 : 6)}</span>
                           {farkYuzde !== null && (
                             <span className={`ml-1 ${Math.abs(farkYuzde) < 2 ? "text-yellow-400" : "text-gray-500"}`}>
                               ({farkYuzde >= 0 ? "+" : ""}{farkYuzde.toFixed(2)}% uzakta)

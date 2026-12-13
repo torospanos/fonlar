@@ -9,9 +9,10 @@ import {
   PieChart, Pie, Cell
 } from "recharts"
 import { ArrowLeft, Bell, Sparkles, RefreshCw, TrendingUp, Eye, Check, Award } from "lucide-react"
-import { TefasVeri, FonAnaliz, Alarm } from "@/lib/types"
+import { TefasVeri, FonAnaliz, Alarm, IzlemeFon } from "@/lib/types"
 import { fonTavsiyelendir, DERECE_LABEL, DERECE_RENK, YatirimciProfili } from "@/lib/recommendation"
 import { reelGetiri, EnflasyonDonem, Donem } from "@/lib/enflasyon"
+import AiMetni from "@/components/AiMetni"
 
 type Periyot = "1H" | "1A" | "3A" | "6A" | "1Y"
 
@@ -32,13 +33,6 @@ const PERIYOT_GUN: Record<Periyot, number> = {
 
 // İzleme listesi ile aynı depo (bkz. app/izleme-listesi/page.tsx).
 const IZLEME_ANAHTAR = "izleme_listesi_v1"
-
-interface IzlemeFon {
-  kod: string
-  fontip: "YAT" | "EMK"
-  not: string
-  eklemeTarihi: string
-}
 
 function getiriRenk(deger: number | null): string {
   if (deger === null) return "text-gray-400"
@@ -167,6 +161,7 @@ export default function FonDetay() {
         fontip: fontip === "EMK" ? "EMK" : "YAT",
         not: "",
         eklemeTarihi: new Date().toISOString(),
+        piyasa: "TR",
       }
       localStorage.setItem(IZLEME_ANAHTAR, JSON.stringify([...liste, yeni]))
       setIzlemede(true)
@@ -230,6 +225,7 @@ export default function FonDetay() {
       yon: alarmYon,
       aktif: true,
       olusturmaTarihi: new Date().toISOString(),
+      piyasa: "TR",
     }
     localStorage.setItem("alarmlar", JSON.stringify([...alarmlar, yeni]))
     setAlarmModal(false)
@@ -588,7 +584,7 @@ export default function FonDetay() {
                 <div className="flex items-center gap-1.5 mb-3 text-purple-300 text-xs font-semibold">
                   <Sparkles size={12} /> CLAUDE AI ANALİZİ
                 </div>
-                <div className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{aiAnaliz}</div>
+                <AiMetni metin={aiAnaliz} />
               </div>
             )}
           </div>
@@ -615,7 +611,7 @@ export default function FonDetay() {
             )}
             {sentiment && (
               <div className="bg-cyan-900/20 border border-cyan-800 rounded-xl p-4">
-                <p className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{sentiment}</p>
+                <AiMetni metin={sentiment} />
               </div>
             )}
           </div>
@@ -699,7 +695,7 @@ export default function FonDetay() {
                     <div className="flex items-center gap-1.5 mb-3 text-amber-300 text-xs font-semibold">
                       <Sparkles size={12} /> AI YORUMU
                     </div>
-                    <div className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{persistansYorum}</div>
+                    <AiMetni metin={persistansYorum} />
                   </div>
                 )}
               </div>

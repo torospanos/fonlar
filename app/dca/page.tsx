@@ -6,6 +6,7 @@ import { ArrowLeft, TrendingUp, RefreshCw, Sparkles } from "lucide-react"
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ReferenceLine
 } from "recharts"
+import AiMetni from "@/components/AiMetni"
 
 function formatPara(v: number) {
   if (v >= 1_000_000) return `₺${(v / 1_000_000).toFixed(2)}M`
@@ -307,7 +308,7 @@ export default function DcaHesaplama() {
           )}
           {aiYorum && (
             <div className="bg-purple-900/20 border border-purple-800 rounded-lg p-3">
-              <p className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{aiYorum}</p>
+              <AiMetni metin={aiYorum} />
             </div>
           )}
         </div>

@@ -37,6 +37,8 @@ export interface FonDetay {
   analiz: FonAnaliz
 }
 
+export type Piyasa = "TR" | "US"
+
 export interface Alarm {
   id: string
   fonKod: string
@@ -45,4 +47,20 @@ export interface Alarm {
   yon: "yukari" | "asagi"
   aktif: boolean
   olusturmaTarihi: string
+  piyasa?: Piyasa // eksikse TR (geriye dönük uyumluluk)
+}
+
+export interface IzlemeFon {
+  kod: string
+  fontip: "YAT" | "EMK"
+  not: string
+  eklemeTarihi: string
+  piyasa?: Piyasa // eksikse TR (geriye dönük uyumluluk)
+}
+
+export interface KiyasGetiri {
+  kod: string
+  ad: string
+  getiri: number // yüzde (%)
+  fonMu: boolean // bu satır fonun kendisi mi (kıyas ölçütü değil)
 }

@@ -18,7 +18,7 @@ export function getAIClient(): OpenAI {
 }
 
 /** Aktif model. Sağlayıcı/model değişimi tek yerden yapılır. */
-export const AI_MODEL = "nvidia/nemotron-3-super-120b-a12b"
+export const AI_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 
 /**
  * Nemotron bir reasoning modeli. Buradaki `max_tokens` bütçeleri küçük (300–1800);

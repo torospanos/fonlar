@@ -4,6 +4,7 @@ import { useState } from "react"
 import Link from "next/link"
 import { ArrowLeft, BarChart3, Sparkles, RefreshCw } from "lucide-react"
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from "recharts"
+import AiMetni from "@/components/AiMetni"
 
 interface BenchmarkVeri {
   fonKod: string
@@ -21,21 +22,6 @@ const VARSAYILAN_BENCHMARK = {
 
 function getiriRenk(v: number) {
   return v >= 0 ? "#22c55e" : "#ef4444"
-}
-
-function AiMetni({ metin }: { metin: string }) {
-  return (
-    <div className="space-y-1.5">
-      {metin.split("\n").map((satir, i) => {
-        if (satir.startsWith("**") && satir.endsWith("**"))
-          return <h3 key={i} className="text-white font-bold mt-4 mb-1 first:mt-0">{satir.replace(/\*\*/g, "")}</h3>
-        if (satir.startsWith("- "))
-          return <p key={i} className="text-gray-300 text-sm ml-3">• {satir.slice(2)}</p>
-        if (satir.trim() === "") return <div key={i} className="h-1" />
-        return <p key={i} className="text-gray-300 text-sm leading-relaxed">{satir}</p>
-      })}
-    </div>
-  )
 }
 
 export default function Benchmark() {

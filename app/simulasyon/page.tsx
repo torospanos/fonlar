@@ -8,6 +8,7 @@ import {
 import { ArrowLeft, Calculator, TrendingUp, Sparkles, RefreshCw } from "lucide-react"
 import { TefasVeri } from "@/lib/types"
 import { portfoySimule } from "@/lib/analysis"
+import AiMetni from "@/components/AiMetni"
 
 interface SimulasyonSonuc {
   kod: string
@@ -269,7 +270,7 @@ export default function Simulasyon() {
                   <div className="flex items-center gap-2 mb-2 text-purple-300 text-xs font-semibold">
                     <Sparkles size={12} /> AI SİMÜLASYON YORUMU
                   </div>
-                  <p className="text-gray-300 text-sm whitespace-pre-wrap leading-relaxed">{aiYorum}</p>
+                  <AiMetni metin={aiYorum} />
                 </div>
               )}
             </div>
