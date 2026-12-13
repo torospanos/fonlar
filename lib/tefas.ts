@@ -142,6 +142,11 @@ export async function fonGecmisGetir(
       fonApi<BilgiKaydi>("fonBilgiGetir", { fonKodu: k, dil: "TR" }),
     ])
 
+    if (seriDurum.status === "rejected") {
+      // Sessizce boş seri dönmek yerine nedeni logla (ör. TEFAS rate limit / WAF engeli).
+      const r = seriDurum.reason
+      console.error(`[tefas] fiyatSerisi ${k}:`, r instanceof Error ? r.message : r)
+    }
     const seri = seriDurum.status === "fulfilled" ? seriDurum.value : []
     if (seri.length && bilgiDurum.status === "fulfilled" && bilgiDurum.value[0]) {
       const b = bilgiDurum.value[0]
@@ -274,6 +279,7 @@ async function tumFonlariHesapla(fontip: FonTipi): Promise<FonAnaliz[]> {
   )
   if (MAKS_FON > 0) fonlar = fonlar.slice(0, MAKS_FON)
 
+  let hataSayisi = 0
   const analizler = await eszamanliMap(fonlar, ESZAMANLI, async (f) => {
     try {
       const seri = await fiyatSerisi(f.fonKodu, 365)
@@ -281,11 +287,14 @@ async function tumFonlariHesapla(fontip: FonTipi): Promise<FonAnaliz[]> {
       const analiz = fonAnalizEt(seri, fontip)
       if (analiz && f.fonUnvan) analiz.unvan = f.fonUnvan
       return analiz
-    } catch {
+    } catch (e) {
+      hataSayisi++
+      if (hataSayisi <= 5) console.error(`[tefas] analiz ${f.fonKodu}:`, e instanceof Error ? e.message : e)
       return null // tek fon patlarsa listeyi düşürme
     }
   })
 
+  if (hataSayisi) console.error(`[tefas] ${fontip}: ${fonlar.length} fondan ${hataSayisi} tanesi alınamadı`)
   return analizler.filter((a): a is FonAnaliz => a !== null)
 }
 
