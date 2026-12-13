@@ -1,9 +1,9 @@
 {
   "regions": ["fra1"],
   "crons": [
-    {
-      "path": "/api/cron",
-      "schedule": "0 6 * * *"
-    }
+    { "path": "/api/cron?tip=YAT&parca=1", "schedule": "0 2 * * *" },
+    { "path": "/api/cron?tip=YAT&parca=2", "schedule": "0 3 * * *" },
+    { "path": "/api/cron?tip=YAT&parca=3", "schedule": "0 4 * * *" },
+    { "path": "/api/cron?tip=EMK&parca=1", "schedule": "0 5 * * *" }
   ]
 }

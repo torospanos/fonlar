@@ -1,6 +1,7 @@
 import { TefasVeri, FonAnaliz, FonTipi, KiyasGetiri } from "./types"
 import { fonAnalizEt } from "./analysis"
 import { dayanikliVeri, tazeVeyaUret, saltOnbellek } from "./cache"
+import { blobAktif, blobOku, blobYaz } from "./blob-onbellek"
 
 // TEFAS yeni site API'si. Eski www.tefas.gov.tr/api/DB/* uçları (BindHistoryInfo,
 // BindHistoryAllocation, BindComparisonFundReturns) kaldırıldı — hepsi 404 dönüyor.
@@ -252,7 +253,19 @@ export async function fonKiyasGetir(
 // cron (bkz. /api/cron) önbelleği tazelediğinde istek yolu fanout tetiklemez;
 // cron yoksa ilk istek bir kez fanout yapar ve sonuç ~26 saat önbellekte kalır.
 const TTL_MS = (Number(process.env.FONLAR_TTL_DK) || 1560) * 60_000
-const ESZAMANLI = Number(process.env.FONLAR_ESZAMANLI) || 24
+// Vercel'de (Blob açık) TEFAS'ı yormamak için düşük eşzamanlılık + istekler arası bekleme;
+// 24 eşzamanlı istek TEFAS'ın fiyat ucunda IP'yi geçici engellemesine yol açtı.
+const ESZAMANLI = Number(process.env.FONLAR_ESZAMANLI) || (blobAktif() ? 4 : 24)
+const GECIKME_MS = Number(process.env.FONLAR_GECIKME_MS) || (blobAktif() ? 80 : 0)
+const BLOB_BELLEK_TTL_MS = 10 * 60_000 // Blob'dan okunan liste bu süre bellekte tutulur
+
+/**
+ * Toplu analiz kaç parçada hesaplanır (cron başına bir parça). Her parça Vercel
+ * fonksiyon süre sınırının (300 sn) rahatça altında kalacak boyuttadır.
+ */
+export const PARCA_SAYISI: Record<FonTipi, number> = { YAT: 3, EMK: 1 }
+
+const bekle = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const MAKS_FON = Number(process.env.FONLAR_MAKS) || 0 // 0 = sınırsız
 
 const bellek = new Map<FonTipi, { t: number; v: FonAnaliz[] }>()
@@ -277,17 +290,38 @@ async function eszamanliMap<T, R>(
   return sonuc
 }
 
-/** Fon başına TEFAS çağrısıyla tüm fonları analiz eder (pahalı iş; önbelleksiz). */
-async function tumFonlariHesapla(fontip: FonTipi): Promise<FonAnaliz[]> {
-  const dizin = await fonApi<DizinKaydi>("fonGetir", { dil: "TR" })
-  let fonlar = dizin.filter(
-    (f) => f.fonTipAciklama === TIP_ACIKLAMA[fontip] && f.statu === 0
-  )
+/** Belirtilen tipteki aktif fonların dizini (tek TEFAS çağrısı), koda göre sıralı. */
+async function aktifFonDizini(fontip: FonTipi): Promise<DizinKaydi[]> {
+  const sonuc = await dayanikliVeri(`dizin:${fontip}`, async () => {
+    const dizin = await fonApi<DizinKaydi>("fonGetir", { dil: "TR" })
+    return dizin
+      .filter((f) => f.fonTipAciklama === TIP_ACIKLAMA[fontip] && f.statu === 0)
+      .sort((a, b) => a.fonKodu.localeCompare(b.fonKodu))
+  })
+  return sonuc.veri
+}
+
+/** Endeks kıyası gibi işler için ucuz referans fon kodları (toplu analize gerek yok). */
+export async function fonDizinKodlari(fontip: FonTipi = "YAT", adet = 8): Promise<string[]> {
+  return (await aktifFonDizini(fontip)).slice(0, adet).map((f) => f.fonKodu)
+}
+
+/**
+ * Fon başına TEFAS çağrısıyla fonları analiz eder (pahalı iş; önbelleksiz).
+ * `parca` verilirse (1..toplam) yalnızca o parçadaki fonlar işlenir.
+ */
+async function tumFonlariHesapla(
+  fontip: FonTipi,
+  parca?: { no: number; toplam: number }
+): Promise<FonAnaliz[]> {
+  let fonlar = await aktifFonDizini(fontip)
+  if (parca) fonlar = fonlar.filter((_, i) => i % parca.toplam === parca.no - 1)
   if (MAKS_FON > 0) fonlar = fonlar.slice(0, MAKS_FON)
 
   let hataSayisi = 0
   const analizler = await eszamanliMap(fonlar, ESZAMANLI, async (f) => {
     try {
+      if (GECIKME_MS) await bekle(GECIKME_MS)
       const seri = await fiyatSerisi(f.fonKodu, 365)
       if (!seri.length) return null
       const analiz = fonAnalizEt(seri, fontip)
@@ -304,21 +338,49 @@ async function tumFonlariHesapla(fontip: FonTipi): Promise<FonAnaliz[]> {
   return analizler.filter((a): a is FonAnaliz => a !== null)
 }
 
+const blobAdi = (fontip: FonTipi, no: number) => `analiz-${fontip}-${no}`
+
+/** Blob'daki parçaları birleştirir (eksik parça varsa elde olanlarla devam eder). */
+async function blobdanAnalizOku(fontip: FonTipi): Promise<FonAnaliz[] | null> {
+  const parcalar = await Promise.all(
+    Array.from({ length: PARCA_SAYISI[fontip] }, (_, i) => blobOku<FonAnaliz[]>(blobAdi(fontip, i + 1)))
+  )
+  const dolu = parcalar.filter((p): p is NonNullable<typeof p> => p !== null)
+  if (!dolu.length) return null
+  if (dolu.length < parcalar.length) {
+    console.warn(`[tefas] ${fontip}: ${parcalar.length} parçadan ${dolu.length} tanesi Blob'da`)
+  }
+  return dolu.flatMap((p) => p.v)
+}
+
 /**
  * Belirtilen tipteki tüm fonların hesaplanmış analizi (FonAnaliz[]).
  *
- * İdeal akış: arka plan job'u (bkz. /api/cron) önbelleği taze tutar; istek yolu
- * yalnızca dosya önbelleğini okur (anında). Önbellek bayatsa fanout tetiklenir
- * (ilk çağrı pahalı, sonra bellek + dosyada). portföyBüyüklük / kişiSayısı toplu
- * modda 0'dır (fiyat serisi bunları içermez; tekil fon detayında doldurulur).
+ * Vercel'de (Blob açık): yalnızca cron'un Blob'a yazdığı sonucu okur, TEFAS'a toplu
+ * istek ATMAZ; Blob henüz dolmadıysa boş liste döner.
+ * Yerelde (Blob kapalı): bellek → dosya önbelleği → gerekirse fanout (eski akış).
+ * portföyBüyüklük / kişiSayısı toplu modda 0'dır (tekil fon detayında doldurulur).
  *
- * @param zorla true → bellek/dosya tazeliğini yok say, yeniden hesapla (cron).
+ * @param zorla true → önbelleği yok say, yeniden hesapla (yalnızca yerel; cron Vercel'de
+ *              fonOnbellekYenile ile parça parça çalışır).
  */
 export async function tumFonAnalizGetir(
   fontip: FonTipi = "YAT",
   zorla = false
 ): Promise<FonAnaliz[]> {
   const onbellek = bellek.get(fontip)
+
+  if (blobAktif()) {
+    if (onbellek && Date.now() - onbellek.t < BLOB_BELLEK_TTL_MS) return onbellek.v
+    const veri = await blobdanAnalizOku(fontip)
+    if (!veri) {
+      console.warn(`[tefas] ${fontip}: Blob'da analiz yok — cron henüz çalışmadı`)
+      return onbellek?.v ?? []
+    }
+    bellek.set(fontip, { t: Date.now(), v: veri })
+    return veri
+  }
+
   if (!zorla && onbellek && Date.now() - onbellek.t < TTL_MS) return onbellek.v
 
   const sonuc = await tazeVeyaUret(
@@ -332,10 +394,27 @@ export async function tumFonAnalizGetir(
 }
 
 /**
- * Tüm fon analizlerini zorla yeniden hesaplayıp önbelleğe yazar (cron için).
- * YAT ve EMK'yı sırayla işler (TEFAS'a aynı anda iki büyük fanout atmamak için).
+ * Toplu analizi yeniden hesaplayıp önbelleğe yazar (cron için).
+ *
+ * Blob açıkken `fontip` ve `parca` ile tek bir parça işlenir ve Blob'a yazılır
+ * (her cron çağrısı bir parça → süre sınırı aşılmaz, TEFAS'a yük yayılır).
+ * Parametresiz çağrı (yerel) YAT ve EMK'yı sırayla tamamen yeniler.
  */
-export async function fonOnbellekYenile(): Promise<Record<FonTipi, number>> {
+export async function fonOnbellekYenile(
+  fontip?: FonTipi,
+  parca?: number
+): Promise<Record<string, number>> {
+  if (blobAktif()) {
+    if (!fontip || !parca) throw new Error("Vercel'de cron ?tip=YAT|EMK&parca=N ile çağrılmalı")
+    const toplam = PARCA_SAYISI[fontip]
+    if (parca < 1 || parca > toplam) throw new Error(`parca 1..${toplam} olmalı`)
+    const analizler = await tumFonlariHesapla(fontip, { no: parca, toplam })
+    if (!analizler.length) throw new Error(`${fontip} parça ${parca}: hiç fon alınamadı (TEFAS engeli?)`)
+    await blobYaz(blobAdi(fontip, parca), analizler)
+    bellek.delete(fontip)
+    return { [`${fontip}-${parca}`]: analizler.length }
+  }
+
   const yat = await tumFonAnalizGetir("YAT", true)
   const emk = await tumFonAnalizGetir("EMK", true)
   return { YAT: yat.length, EMK: emk.length }

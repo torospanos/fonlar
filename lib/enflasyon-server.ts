@@ -1,6 +1,6 @@
 import { FonTipi } from "./types"
 import { tazeVeyaUret } from "./cache"
-import { fonKiyasGetir, fonGetirileriGetir } from "./tefas"
+import { fonKiyasGetir, fonDizinKodlari } from "./tefas"
 import { Donem, EnflasyonDonem, DONEM_GUN } from "./enflasyon"
 
 // Sunucu tarafı TÜFE ve mevduat çekimi (node:fs içeren cache + TEFAS çağrıları).
@@ -26,8 +26,8 @@ export type EndeksDonem = Record<Endeks, EnflasyonDonem>
  */
 export async function endekslerGetir(fontip: FonTipi = "YAT"): Promise<EndeksDonem> {
   const sonuc = await tazeVeyaUret<EndeksDonem>(`endeksler:${fontip}`, TTL_MS, async () => {
-    const liste = await fonGetirileriGetir(fontip)
-    const adaylar = liste.slice(0, 8).map((f) => f.fonKodu)
+    // Referans fonlar ucuz dizin çağrısından gelir (toplu analize bağımlı değil).
+    const adaylar = await fonDizinKodlari(fontip, 8)
     const bos = (): EnflasyonDonem => ({ "1A": null, "3A": null, "6A": null, "1Y": null })
     const cikti: EndeksDonem = { tufe: bos(), mevduat: bos() }
     const endeksler = Object.keys(ENDEKS_KODU) as Endeks[]
