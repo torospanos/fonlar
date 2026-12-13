@@ -13,6 +13,7 @@ import { TefasVeri, FonAnaliz, Alarm, IzlemeFon } from "@/lib/types"
 import { fonTavsiyelendir, DERECE_LABEL, DERECE_RENK, YatirimciProfili } from "@/lib/recommendation"
 import { reelGetiri, EnflasyonDonem, Donem } from "@/lib/enflasyon"
 import AiMetni from "@/components/AiMetni"
+import { mevduatKiyasla, ASGARI_GECEN_DONEM } from "@/lib/mevduat"
 
 type Periyot = "1H" | "1A" | "3A" | "6A" | "1Y"
 
@@ -144,6 +145,17 @@ export default function FonDetay() {
       .catch(() => {})
   }, [fontip])
 
+  // Mevduat kıyası için mevduat getirisi (yalnızca yatırım fonlarında gösterilir)
+  const [mevduat, setMevduat] = useState<EnflasyonDonem | null>(null)
+  useEffect(() => {
+    if (fontip === "EMK") return
+    fetch("/api/tefas/mevduat")
+      .then((r) => r.json())
+      .then((j) => { if (j.mevduat) setMevduat(j.mevduat) })
+      .catch(() => {})
+  }, [fontip])
+  const mevduatKiyas = analiz && mevduat && fontip !== "EMK" ? mevduatKiyasla(analiz, mevduat) : null
+
   // Bu fon izleme listesinde mi?
   useEffect(() => {
     const liste: IzlemeFon[] = JSON.parse(localStorage.getItem(IZLEME_ANAHTAR) || "[]")
@@ -259,7 +271,20 @@ export default function FonDetay() {
             <ArrowLeft size={20} />
           </Link>
           <div>
-            <h1 className="text-2xl font-bold text-white font-mono">{kod}</h1>
+            <h1 className="text-2xl font-bold text-white font-mono flex items-center gap-2">
+              {kod}
+              {mevduatKiyas && !mevduatKiyas.veriHatasi && mevduatKiyas.donemSayisi >= ASGARI_GECEN_DONEM && (
+                <Link
+                  href="/mevduati-gecenler"
+                  title="Vergi sonrası getirinin mevduatı geçtiği dönem sayısı (1A/3A/6A/1Y)"
+                  className={`font-sans text-xs font-medium px-2 py-0.5 rounded ${
+                    mevduatKiyas.gecti ? "bg-emerald-900/50 text-emerald-300" : "bg-gray-800 text-gray-400"
+                  }`}
+                >
+                  {mevduatKiyas.gecti ? "Mevduat+" : "Mevduatın altında"} · {mevduatKiyas.gecenDonem}/{mevduatKiyas.donemSayisi} dönem
+                </Link>
+              )}
+            </h1>
             <p className="text-gray-400 text-sm">{analiz?.unvan}</p>
           </div>
           <div className="ml-auto flex items-center gap-2">

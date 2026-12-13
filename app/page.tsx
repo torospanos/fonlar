@@ -6,6 +6,7 @@ import { Search, RefreshCw, Star } from "lucide-react"
 import { FonAnaliz, FonTipi } from "@/lib/types"
 import { puanHesapla } from "@/lib/analysis"
 import { reelGetiri, EnflasyonDonem } from "@/lib/enflasyon"
+import { mevduatKiyasla } from "@/lib/mevduat"
 
 type SiralamaKolonu = "puan" | "getiri1H" | "getiri1A" | "getiri3A" | "getiri6A" | "getiri1Y" | "sharpeOrani" | "volatilite"
 
@@ -38,6 +39,7 @@ export default function AnaSayfa() {
   const [favoriler, setFavoriler] = useState<string[]>([])
   const [sadeceFavoriler, setSadeceFavoriler] = useState(false)
   const [enflasyon, setEnflasyon] = useState<EnflasyonDonem | null>(null)
+  const [mevduat, setMevduat] = useState<EnflasyonDonem | null>(null)
 
   useEffect(() => {
     const kayitliF = localStorage.getItem("favoriler")
@@ -75,6 +77,20 @@ export default function AnaSayfa() {
       .then((j) => { if (j.enflasyon) setEnflasyon(j.enflasyon) })
       .catch(() => {})
   }, [fontip])
+
+  // "Mevduat+" rozeti için mevduat getirisi (fon tipinden bağımsız; bir kez çekilir)
+  useEffect(() => {
+    fetch("/api/tefas/mevduat")
+      .then((r) => r.json())
+      .then((j) => { if (j.mevduat) setMevduat(j.mevduat) })
+      .catch(() => {})
+  }, [])
+
+  // Vergi sonrası 4 dönemin en az 3'ünde mevduatı geçen fonlar (yalnızca yatırım fonları)
+  const mevduatGecenler = useMemo(() => {
+    if (!mevduat || fontip !== "YAT") return new Set<string>()
+    return new Set(veriler.filter((f) => mevduatKiyasla(f, mevduat).gecti).map((f) => f.kod))
+  }, [veriler, mevduat, fontip])
 
   const filtreliSirali = useMemo(() => {
     let liste = [...veriler]
@@ -191,6 +207,9 @@ export default function AnaSayfa() {
                     <td className="px-3 py-3">
                       <Link href={`/fon/${fon.kod}?fontip=${fontip}`} className="hover:text-blue-400 transition-colors">
                         <span className="font-mono font-bold text-blue-400">{fon.kod}</span>
+                        {mevduatGecenler.has(fon.kod) && (
+                          <span title="Vergi sonrası getirisi 4 dönemin en az 3'ünde mevduatı geçti" className="ml-1.5 text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-900/50 text-emerald-300 align-middle">Mevduat+</span>
+                        )}
                         <span className="text-gray-400 ml-2 text-xs hidden md:inline">{fon.unvan.length > 40 ? fon.unvan.substring(0, 40) + "..." : fon.unvan}</span>
                       </Link>
                     </td>
